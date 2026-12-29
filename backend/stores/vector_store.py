@@ -71,18 +71,40 @@ def _utc_now_naive() -> datetime:
     return datetime.now(tz=timezone.utc).replace(tzinfo=None)
 
 
+_SUPPORTED_WHERE_OPS = frozenset({"$eq", "$ne", "$in", "$nin"})
+
+
+def _validate_where(where: dict[str, Any]) -> None:
+    """Validate a metadata filter dict, raising ValueError on malformed predicates."""
+    if not isinstance(where, dict):
+        raise ValueError("where filter must be a dict")
+    for key, condition in where.items():
+        if key in ("$and", "$or"):
+            if not isinstance(condition, list) or not condition:
+                raise ValueError(f"{key} filter must be a non-empty list of filter dicts")
+            for sub in condition:
+                if not isinstance(sub, dict) or not sub:
+                    raise ValueError(f"{key} filter entries must be non-empty dicts")
+                _validate_where(sub)
+        elif isinstance(condition, dict):
+            if not condition:
+                raise ValueError(f"Operator dict for metadata key {key!r} must not be empty")
+            for op in condition:
+                if op not in _SUPPORTED_WHERE_OPS:
+                    raise ValueError(f"Unsupported metadata filter operator: {op!r}")
+
+
 def _where_is_unsatisfiable(where: dict[str, Any] | None) -> bool:
     """Fast-path check for trivially unsatisfiable where predicates (e.g. empty $in)."""
     if not where:
         return False
+    _validate_where(where)
     for key, condition in where.items():
-        if key == "$and" and isinstance(condition, list):
-            if any(_where_is_unsatisfiable(sub) for sub in condition if isinstance(sub, dict)):
+        if key == "$and":
+            if any(_where_is_unsatisfiable(sub) for sub in condition):
                 return True
-        elif key == "$or" and isinstance(condition, list):
-            if not condition or all(
-                _where_is_unsatisfiable(sub) for sub in condition if isinstance(sub, dict)
-            ):
+        elif key == "$or":
+            if all(_where_is_unsatisfiable(sub) for sub in condition):
                 return True
         elif isinstance(condition, dict) and "$in" in condition:
             in_vals = condition["$in"]
@@ -93,17 +115,14 @@ def _where_is_unsatisfiable(where: dict[str, Any] | None) -> bool:
 
 def _matches_where(metadata: dict[str, Any], where: dict[str, Any]) -> bool:
     """Evaluate a Chroma-style metadata filter dict against a document's metadata."""
+    _validate_where(where)
     for key, condition in where.items():
         if key == "$and":
-            if not isinstance(condition, list):
-                return False
-            if not all(_matches_where(metadata, sub) for sub in condition if isinstance(sub, dict)):
+            if not all(_matches_where(metadata, sub) for sub in condition):
                 return False
             continue
         if key == "$or":
-            if not isinstance(condition, list) or not condition:
-                return False
-            if not any(_matches_where(metadata, sub) for sub in condition if isinstance(sub, dict)):
+            if not any(_matches_where(metadata, sub) for sub in condition):
                 return False
             continue
 
@@ -221,11 +240,10 @@ class DuckDBVectorStore:
                 f"Mismatched metadatas length: expected {len(ids)}, got {len(metadatas)}"
             )
 
-        self.get_or_create_collection(collection_name)
         if not ids:
             return
 
-        # Validate batch embedding dimensions
+        # Validate batch embedding dimensions before touching DuckDB
         batch_dim = len(embeddings[0])
         if batch_dim == 0:
             raise ValueError("Embedding vectors must not be empty (dimension 0)")
@@ -264,6 +282,14 @@ class DuckDBVectorStore:
                     f"Embedding dimension mismatch for collection {collection_name!r}: "
                     f"expected {existing[0]}, got {batch_dim}"
                 )
+            self._conn.execute(
+                """
+                INSERT INTO vector_collections (name, metadata_json, created_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (name) DO NOTHING
+                """,
+                [collection_name, "{}", now],
+            )
             self._conn.executemany(_UPSERT_DOCUMENT_SQL, rows)
 
         log.debug(
@@ -302,6 +328,8 @@ class DuckDBVectorStore:
         where: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Perform nearest-neighbour cosine search against a collection."""
+        if where:
+            _validate_where(where)
         if not query_embeddings:
             return _empty_query_result(0)
         if n_results <= 0:

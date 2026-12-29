@@ -399,6 +399,108 @@ class TestDuckDBVectorStore:
         finally:
             store.close()
 
+    def test_invalid_add_documents_does_not_create_collection_row(self, tmp_path):
+        """Invalid/empty/mismatched add_documents must not create a vector_collections row."""
+        from backend.stores.vector_store import DuckDBVectorStore
+
+        store = DuckDBVectorStore(str(tmp_path))
+        try:
+            # Empty embedding vector (dimension 0)
+            with pytest.raises(ValueError, match="(?i)empty|dimension"):
+                store.add_documents(
+                    collection_name="ghost_empty_vec",
+                    ids=["d1"],
+                    documents=["doc"],
+                    embeddings=[[]],
+                )
+            assert "ghost_empty_vec" not in store.list_collections()
+
+            # Inconsistent batch dimensions
+            with pytest.raises(ValueError, match="(?i)dimension"):
+                store.add_documents(
+                    collection_name="ghost_inconsistent",
+                    ids=["d1", "d2"],
+                    documents=["doc1", "doc2"],
+                    embeddings=[[1.0, 0.0], [1.0, 0.0, 0.0]],
+                )
+            assert "ghost_inconsistent" not in store.list_collections()
+
+            # Empty ids list creates no phantom collection
+            store.add_documents(
+                collection_name="ghost_empty_ids",
+                ids=[],
+                documents=[],
+                embeddings=[],
+            )
+            assert "ghost_empty_ids" not in store.list_collections()
+        finally:
+            store.close()
+
+    def test_malformed_and_or_filters_raise_value_error(self, tmp_path):
+        """Malformed or empty $and/$or filters fail closed with ValueError consistently."""
+        from backend.stores.vector_store import (
+            DuckDBVectorStore,
+            _matches_where,
+            _where_is_unsatisfiable,
+        )
+
+        store = DuckDBVectorStore(str(tmp_path))
+        try:
+            store.add_documents(
+                collection_name="logic_col",
+                ids=["d1", "d2"],
+                documents=["doc1", "doc2"],
+                embeddings=[[1.0, 0.0], [0.0, 1.0]],
+                metadatas=[
+                    {"hostname": "srv1", "severity": "high"},
+                    {"hostname": "srv2", "severity": "low"},
+                ],
+            )
+
+            # Valid $and / $or filters still work
+            res_and = store.query(
+                collection_name="logic_col",
+                query_embeddings=[[1.0, 0.0]],
+                n_results=5,
+                where={"$and": [{"hostname": "srv1"}, {"severity": "high"}]},
+            )
+            assert res_and["ids"] == [["d1"]]
+
+            res_or = store.query(
+                collection_name="logic_col",
+                query_embeddings=[[1.0, 0.0]],
+                n_results=5,
+                where={"$or": [{"hostname": "srv1"}, {"hostname": "srv2"}]},
+            )
+            assert res_or["ids"] == [["d1", "d2"]]
+
+            malformed_filters = [
+                {"$and": []},
+                {"$and": ["invalid"]},
+                {"$and": [{"hostname": "srv1"}, "bad"]},
+                {"$and": [{}]},
+                {"$and": "not-a-list"},
+                {"$or": []},
+                {"$or": ["invalid"]},
+                {"$or": [{"hostname": "srv1"}, "bad"]},
+                {"$or": [{}]},
+                {"$or": "not-a-list"},
+            ]
+            for bad_where in malformed_filters:
+                with pytest.raises(ValueError):
+                    store.query(
+                        collection_name="logic_col",
+                        query_embeddings=[[1.0, 0.0]],
+                        n_results=5,
+                        where=bad_where,
+                    )
+                with pytest.raises(ValueError):
+                    _matches_where({"hostname": "srv1"}, bad_where)
+                with pytest.raises(ValueError):
+                    _where_is_unsatisfiable(bad_where)
+        finally:
+            store.close()
+
 
 async def test_bge_m3_embed_dimension():
     """Embedding a short string via Ollama with model=bge-m3 returns a 1024-dim vector."""
