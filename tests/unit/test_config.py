@@ -22,6 +22,7 @@ def test_cybersec_model_override(monkeypatch):
     monkeypatch.setenv("OLLAMA_CYBERSEC_MODEL", "custom:model")
 
     from importlib import reload
+
     import backend.core.config as config_module
     reload(config_module)
     s = config_module.Settings()
@@ -37,3 +38,13 @@ def test_existing_model_unchanged(monkeypatch):
 
     s = Settings(_env_file=None)
     assert s.OLLAMA_MODEL == "qwen3:14b"
+
+
+def test_embed_model_default(monkeypatch):
+    """OLLAMA_EMBED_MODEL code-default should be bge-m3 (isolated from .env)."""
+    monkeypatch.delenv("OLLAMA_EMBED_MODEL", raising=False)
+    monkeypatch.setenv("AUTH_TOKEN", _DUMMY_TOKEN)
+    from backend.core.config import Settings
+
+    s = Settings(_env_file=None)
+    assert s.OLLAMA_EMBED_MODEL == "bge-m3"

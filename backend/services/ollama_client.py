@@ -64,7 +64,7 @@ class OllamaClient:
         self,
         base_url: str = "http://127.0.0.1:11434",
         model: str = "qwen3:14b",
-        embed_model: str = "mxbai-embed-large",
+        embed_model: str = "bge-m3",
         cybersec_model: str = "",  # empty = fall back to self.model
         duckdb_store: "Optional[DuckDBStore]" = None,
         sqlite_store: "Optional[SQLiteStore]" = None,

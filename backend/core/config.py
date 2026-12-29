@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # Ollama
     OLLAMA_HOST: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "qwen3:14b"
-    OLLAMA_EMBED_MODEL: str = "mxbai-embed-large"
+    OLLAMA_EMBED_MODEL: str = "bge-m3"
     # Cybersecurity-specialised model (ADR-020) — used for investigation/triage prompts
     # Falls back to OLLAMA_MODEL if foundation-sec:8b is not pulled
     OLLAMA_CYBERSEC_MODEL: str = "foundation-sec:8b"

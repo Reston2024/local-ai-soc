@@ -7,38 +7,38 @@ readme = "README.md"
 
 dependencies = [
     # Backend
-    "fastapi==0.115.12",
-    "uvicorn[standard]==0.34.3",
-    "pydantic==2.12.5",
-    "pydantic-settings==2.13.1",
-    "python-multipart==0.0.22",
-    "sse-starlette==3.0.3",
+    "fastapi==0.170.3",
+    "uvicorn[standard]==0.58.0",
+    "pydantic>=2.14.0,<3.0",
+    "pydantic-settings>=2.16.0,<3.0",
+    "python-multipart>=0.0.37",
+    "sse-starlette>=5.0.0",
     # HTTP client (Ollama calls)
-    "httpx==0.28.1",
+    "httpx>=0.28.1",
     # Storage
-    "duckdb==1.3.0",
+    "duckdb==2.0.1",
     # LLM / RAG
     # langgraph and langchain-ollama removed — not imported in any runtime path.
     # Direct httpx calls to Ollama API used instead (see docs/dependency-rationale.md).
     # Detection
-    "pySigma==1.2.0",
-    "PyYAML==6.0.3",
+    "pySigma>=2.5.0",
+    "PyYAML>=6.0.4",
     # Ingestion
     "evtx==0.11.0",
     # Data seeding (used by scripts/seed_siem_data.py only — not a backend runtime dep)
     "datasets>=2.21.0",
     # Metrics scheduling
-    "apscheduler==3.11.2",
+    "apscheduler>=3.11.4,<4.0",
     "slowapi==0.1.9",
     "weasyprint>=68.1",
-    "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.3.0",
     "pyotp>=2.9",
     "qrcode[pil]>=7.4",
     "python-whois==0.9.5",
     "geoip2==4.8.1",
     "shodan==1.31.0",
     "river>=0.21.0",
-    "smolagents[litellm]>=1.24.0",
+    "smolagents[litellm]>=1.26.1",
     # Performance metrics
     "psutil>=6.0.0",
     "pymisp>=2.5.33.1",
@@ -49,10 +49,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pytest==9.0.2",
-    "pytest-asyncio==1.3.0",
-    "pytest-cov>=6.0.0",
-    "ruff==0.15.6",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
     # Phase 54: HuggingFace reranker service (BAAI/bge-reranker-v2-m3)
     # torch is NOT listed here -- install CUDA wheel manually:
     # pip install torch --index-url https://download.pytorch.org/whl/cu121
