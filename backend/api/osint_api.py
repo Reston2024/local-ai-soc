@@ -94,15 +94,27 @@ async def start_investigation(body: InvestigateRequest, request: Request) -> JSO
     Returns immediately with {job_id, status: RUNNING}.
     Background poller harvests results and handles 30-min timeout.
     """
-    from backend.services.spiderfoot_client import SpiderFootClient
-    from backend.services.osint_poller import poll_to_completion
     from backend.core.config import settings
+    from backend.core.tls import resolve_tls_verify
+    from backend.services.osint_poller import poll_to_completion
+    from backend.services.spiderfoot_client import SpiderFootClient
 
     osint_store = getattr(request.app.state, "osint_store", None)
     if osint_store is None:
         return JSONResponse(status_code=503, content={"error": "OSINT store not initialized"})
 
-    client = SpiderFootClient(base_url=settings.SPIDERFOOT_BASE_URL)
+    sf_verify = resolve_tls_verify(
+        settings.SPIDERFOOT_BASE_URL,
+        settings.SPIDERFOOT_SSL_VERIFY,
+        "spiderfoot",
+        ca_bundle=settings.INTERNAL_CA_BUNDLE,
+        allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+    )
+    client = SpiderFootClient(
+        base_url=settings.SPIDERFOOT_BASE_URL,
+        verify=sf_verify,
+        allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+    )
 
     # Check SpiderFoot is reachable
     if not await client.ping():
@@ -229,14 +241,26 @@ async def get_investigation(job_id: str, request: Request) -> JSONResponse:
 
 @router.delete("/investigate/{job_id:path}", summary="Cancel and delete OSINT investigation")
 async def delete_investigation(job_id: str, request: Request) -> JSONResponse:
-    from backend.services.spiderfoot_client import SpiderFootClient
     from backend.core.config import settings
+    from backend.core.tls import resolve_tls_verify
+    from backend.services.spiderfoot_client import SpiderFootClient
 
     osint_store = getattr(request.app.state, "osint_store", None)
     if osint_store is None:
         return JSONResponse(status_code=503, content={"error": "OSINT store not initialized"})
 
-    client = SpiderFootClient(base_url=settings.SPIDERFOOT_BASE_URL)
+    sf_verify = resolve_tls_verify(
+        settings.SPIDERFOOT_BASE_URL,
+        settings.SPIDERFOOT_SSL_VERIFY,
+        "spiderfoot",
+        ca_bundle=settings.INTERNAL_CA_BUNDLE,
+        allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+    )
+    client = SpiderFootClient(
+        base_url=settings.SPIDERFOOT_BASE_URL,
+        verify=sf_verify,
+        allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+    )
     # Best-effort stop — ignore failures (scan may already be finished)
     await client.stop_scan(job_id)
     await client.delete_scan(job_id)

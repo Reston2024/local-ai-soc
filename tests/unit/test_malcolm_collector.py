@@ -41,7 +41,6 @@ def test_malcolm_collector_status_shape():
 async def test_malcolm_collector_run_cancels_cleanly():
     """asyncio.CancelledError propagates out of run() and sets _running=False."""
     import asyncio
-    from unittest.mock import patch
 
     collector = MalcolmCollector()
 
@@ -74,13 +73,14 @@ def test_malcolm_collector_backoff_on_failure():
 @pytest.mark.asyncio
 async def test_malcolm_collector_heartbeat_updates_kv():
     """_poll_and_ingest() calls sqlite.set_kv("malcolm.last_heartbeat", ...) each cycle."""
-    from unittest.mock import AsyncMock, MagicMock, call
+    from unittest.mock import AsyncMock, MagicMock, patch
 
     mock_sqlite = MagicMock()
     mock_sqlite.set_kv = MagicMock()
 
     collector = MalcolmCollector(sqlite_store=mock_sqlite)
-    await collector._poll_and_ingest()
+    with patch.object(collector, "_fetch_index", new=AsyncMock(return_value=[])):
+        await collector._poll_and_ingest()
 
     assert mock_sqlite.set_kv.called
     kv_key = mock_sqlite.set_kv.call_args[0][0]

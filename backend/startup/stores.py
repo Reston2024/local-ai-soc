@@ -187,21 +187,30 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     feodo_worker = FeodoWorker(ioc_store, sqlite_store._conn, duckdb_store=duckdb_store)
     cisa_kev_worker = CisaKevWorker(ioc_store, sqlite_store._conn, duckdb_store=duckdb_store)
     threatfox_worker = ThreatFoxWorker(ioc_store, sqlite_store._conn, duckdb_store=duckdb_store)
-    misp_worker = MispWorker(
-        ioc_store,
-        sqlite_store._conn,
-        interval_sec=settings.MISP_SYNC_INTERVAL_SEC,
-        duckdb_store=duckdb_store,
-        misp_url=settings.MISP_URL,
-        misp_key=settings.MISP_KEY,
-        misp_ssl=settings.MISP_SSL_VERIFY,
-        last_hours=settings.MISP_SYNC_LAST_HOURS,
-    )
-
     asyncio.ensure_future(feodo_worker.run())
     asyncio.ensure_future(cisa_kev_worker.run())
     asyncio.ensure_future(threatfox_worker.run())
     if settings.MISP_ENABLED:
+        from backend.core.tls import resolve_tls_verify
+
+        misp_verify = resolve_tls_verify(
+            settings.MISP_URL,
+            settings.MISP_SSL_VERIFY,
+            "misp",
+            ca_bundle=settings.INTERNAL_CA_BUNDLE,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
+        misp_worker = MispWorker(
+            ioc_store,
+            sqlite_store._conn,
+            interval_sec=settings.MISP_SYNC_INTERVAL_SEC,
+            duckdb_store=duckdb_store,
+            misp_url=settings.MISP_URL,
+            misp_key=settings.MISP_KEY,
+            misp_ssl=misp_verify,
+            last_hours=settings.MISP_SYNC_LAST_HOURS,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
         asyncio.create_task(misp_worker.run(), name="misp_worker")
         app.state._misp_feed_worker = misp_worker  # exposed for manual sync trigger
 
@@ -314,9 +323,23 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
 
             from apscheduler.schedulers.asyncio import AsyncIOScheduler as _AsyncIOScheduler
 
+            from backend.core.tls import resolve_tls_verify
             from backend.services.thehive_client import TheHiveClient as _TheHiveClient
             from backend.services.thehive_sync import drain_pending_cases, sync_thehive_closures
-            _thehive_client = _TheHiveClient(url=settings.THEHIVE_URL, api_key=settings.THEHIVE_API_KEY)
+
+            _thehive_verify = resolve_tls_verify(
+                settings.THEHIVE_URL,
+                settings.THEHIVE_SSL_VERIFY,
+                "thehive",
+                ca_bundle=settings.INTERNAL_CA_BUNDLE,
+                allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+            )
+            _thehive_client = _TheHiveClient(
+                url=settings.THEHIVE_URL,
+                api_key=settings.THEHIVE_API_KEY,
+                verify=_thehive_verify,
+                allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+            )
             app.state.thehive_client = _thehive_client
             _thehive_scheduler = _AsyncIOScheduler()
             _thehive_scheduler.add_job(

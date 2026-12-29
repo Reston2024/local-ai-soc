@@ -223,8 +223,21 @@ async def _check_spiderfoot() -> dict:
     """Ping SpiderFoot container on port 5001."""
     try:
         from backend.core.config import settings
+        from backend.core.tls import resolve_tls_verify
         from backend.services.spiderfoot_client import SpiderFootClient
-        client = SpiderFootClient(base_url=settings.SPIDERFOOT_BASE_URL)
+
+        sf_verify = resolve_tls_verify(
+            settings.SPIDERFOOT_BASE_URL,
+            settings.SPIDERFOOT_SSL_VERIFY,
+            "spiderfoot",
+            ca_bundle=settings.INTERNAL_CA_BUNDLE,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
+        client = SpiderFootClient(
+            base_url=settings.SPIDERFOOT_BASE_URL,
+            verify=sf_verify,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
         alive = await client.ping()
         return {"status": "ok" if alive else "unreachable", "port": 5001}
     except Exception as exc:

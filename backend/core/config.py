@@ -5,9 +5,12 @@ Uses pydantic-settings for type-validated settings with .env file support.
 """
 
 import secrets
+from pathlib import Path
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from backend.core.tls import is_loopback_url, resolve_tls_verify
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
@@ -75,10 +78,10 @@ class Settings(BaseSettings):
 
     # Malcolm NSM OpenSearch collector (Phase 27)
     MALCOLM_ENABLED: bool = False  # Default OFF — set True in .env when Malcolm is on LAN
-    MALCOLM_OPENSEARCH_URL: str = "https://192.168.1.22:9200"
+    MALCOLM_OPENSEARCH_URL: str = "https://malcolm.local:9200"
     MALCOLM_OPENSEARCH_USER: str = "malcolm_internal"
     MALCOLM_OPENSEARCH_PASS: str = ""  # Set MALCOLM_OPENSEARCH_PASS in .env — never hardcode
-    MALCOLM_OPENSEARCH_VERIFY_SSL: bool = False  # Intentional — Malcolm uses self-signed TLS
+    MALCOLM_OPENSEARCH_VERIFY_SSL: bool = True  # Fail-closed; set INTERNAL_CA_BUNDLE for private CA
     MALCOLM_POLL_INTERVAL: int = 30  # seconds between OpenSearch polls
 
     # Windows Event Log live collection (Sysmon + Security + PowerShell + WMI)
@@ -108,9 +111,10 @@ class Settings(BaseSettings):
     ENFORCEMENT_REQUIRE_APPROVAL: bool = True    # always require human confirm
 
     # Ubuntu normalization pipeline (Phase 31)
-    # Set UBUNTU_NORMALIZER_URL=http://192.168.1.22:8080 in .env to enable.
+    # Set UBUNTU_NORMALIZER_URL=https://normalizer.local:8080 in .env to enable.
     # Empty string = Ubuntu poll disabled (default for systems without Ubuntu N150).
-    UBUNTU_NORMALIZER_URL: str = ""          # e.g. "http://192.168.1.22:8080"
+    UBUNTU_NORMALIZER_URL: str = ""          # e.g. "https://normalizer.local:8080"
+    UBUNTU_NORMALIZER_SSL_VERIFY: bool = True
     UBUNTU_NORMALIZER_POLL_INTERVAL: int = 60  # seconds between Ubuntu polls
 
     # Phase 32 — OSINT API keys (all optional — graceful skip if unset)
@@ -148,21 +152,29 @@ class Settings(BaseSettings):
     SIGNING_SECRET: str = ""
     DEV_AUTH_BYPASS: bool = False
 
+    # Internal TLS & Plaintext LAN Guard (NSA 2026 ZIGs)
+    # Provide INTERNAL_CA_BUNDLE=/path/to/ca.pem for private LAN CAs.
+    # Plaintext http:// to non-loopback hosts is rejected unless ALLOW_PLAINTEXT_LAN_HTTP=True.
+    INTERNAL_CA_BUNDLE: str = ""
+    ALLOW_PLAINTEXT_LAN_HTTP: bool = False
+
     # Phase 51: SpiderFoot OSINT investigation platform
     SPIDERFOOT_BASE_URL: str = "http://localhost:5001"
+    SPIDERFOOT_SSL_VERIFY: bool = True
 
     # Phase 50: MISP Threat Intelligence
     MISP_ENABLED: bool = False            # OFF until MISP is deployed on GMKtec
-    MISP_URL: str = "http://192.168.1.22:8080"
+    MISP_URL: str = "https://misp.local:8443"
     MISP_KEY: str = ""                    # 40-char hex API key from MISP web UI
-    MISP_SSL_VERIFY: bool = False         # False for LAN self-signed cert
+    MISP_SSL_VERIFY: bool = True          # Fail-closed; set INTERNAL_CA_BUNDLE for private CA
     MISP_SYNC_INTERVAL_SEC: int = 21600   # 6-hour sync cycle
     MISP_SYNC_LAST_HOURS: int = 24        # Pull attrs updated in last N hours
 
     # Phase 52: TheHive Case Management
-    THEHIVE_URL: str = "http://192.168.1.22:9000"
+    THEHIVE_URL: str = "https://thehive.local:9000"
     THEHIVE_API_KEY: str = ""                 # Set in .env when TheHive deployed
     THEHIVE_ENABLED: bool = False             # Set True when TheHive running on GMKtec
+    THEHIVE_SSL_VERIFY: bool = True           # Fail-closed; set INTERNAL_CA_BUNDLE for private CA
     THEHIVE_SUPPRESS_RULES: list[str] = []   # Rule IDs that skip auto-case creation
 
     # Phase 54: Reranker microservice (bge-reranker-v2-m3)
@@ -217,6 +229,49 @@ class Settings(BaseSettings):
                 "Minimum 32 characters required. "
                 "Generate: python -c \"import secrets; print(secrets.token_hex(32))\""
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_tls_settings(self) -> "Settings":
+        """Validate internal TLS & plaintext LAN policy for enabled LAN services."""
+        bundle = self.INTERNAL_CA_BUNDLE.strip()
+        if bundle and not Path(bundle).is_file():
+            raise ValueError(f"INTERNAL_CA_BUNDLE not found: {bundle}")
+
+        enabled_lan_services: list[tuple[str, bool, str]] = []
+        if self.MALCOLM_ENABLED:
+            enabled_lan_services.append(
+                (self.MALCOLM_OPENSEARCH_URL, self.MALCOLM_OPENSEARCH_VERIFY_SSL, "malcolm_opensearch")
+            )
+        if self.MISP_ENABLED:
+            enabled_lan_services.append(
+                (self.MISP_URL, self.MISP_SSL_VERIFY, "misp")
+            )
+        if self.THEHIVE_ENABLED:
+            enabled_lan_services.append(
+                (self.THEHIVE_URL, self.THEHIVE_SSL_VERIFY, "thehive")
+            )
+        if self.UBUNTU_NORMALIZER_URL.strip():
+            enabled_lan_services.append(
+                (self.UBUNTU_NORMALIZER_URL, self.UBUNTU_NORMALIZER_SSL_VERIFY, "ubuntu_normalizer")
+            )
+        if self.SPIDERFOOT_BASE_URL.strip() and not is_loopback_url(self.SPIDERFOOT_BASE_URL):
+            enabled_lan_services.append(
+                (self.SPIDERFOOT_BASE_URL, self.SPIDERFOOT_SSL_VERIFY, "spiderfoot")
+            )
+
+        for url, verify_flag, service_name in enabled_lan_services:
+            try:
+                resolve_tls_verify(
+                    url,
+                    verify_flag,
+                    service_name,
+                    ca_bundle=self.INTERNAL_CA_BUNDLE,
+                    allow_plaintext_lan=self.ALLOW_PLAINTEXT_LAN_HTTP,
+                )
+            except FileNotFoundError as exc:
+                raise ValueError(str(exc)) from exc
+
         return self
 
     @field_validator("OLLAMA_HOST", mode="before")

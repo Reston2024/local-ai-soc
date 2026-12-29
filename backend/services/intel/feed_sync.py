@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import csv
-import io
 import json
 import logging
 import sqlite3
@@ -337,7 +336,6 @@ class ThreatFoxWorker(_BaseWorker):
             ioc_value = row[2].strip().strip('"')
             ioc_type = row[3].strip().strip('"')
             malware_printable = row[4].strip().strip('"') if len(row) > 4 else None
-            confidence_level_str = row[5].strip().strip('"') if len(row) > 5 else "0"
             tags = row[6].strip().strip('"') if len(row) > 6 else None
             first_seen = row[0].strip().strip('"')
 
@@ -428,19 +426,26 @@ class MispWorker(_BaseWorker):
         duckdb_store: Optional["DuckDBStore"] = None,
         misp_url: str = "",
         misp_key: str = "",
-        misp_ssl: bool = False,
+        misp_ssl: bool | str = True,
         last_hours: int = 24,
+        allow_plaintext_lan: bool = False,
     ) -> None:
         super().__init__(ioc_store, sqlite_store_conn, interval_sec, duckdb_store)
         self._misp_url = misp_url
         self._misp_key = misp_key
-        self._misp_ssl = misp_ssl
+        self._misp_ssl: bool | str = misp_ssl
         self._last_hours = last_hours
+        self._allow_plaintext_lan = allow_plaintext_lan
 
     async def _sync(self) -> bool:
         from backend.services.intel.misp_sync import MispSyncService
 
-        svc = MispSyncService(self._misp_url, self._misp_key, ssl=self._misp_ssl)
+        svc = MispSyncService(
+            self._misp_url,
+            self._misp_key,
+            ssl=self._misp_ssl,
+            allow_plaintext_lan=self._allow_plaintext_lan,
+        )
         last_param = f"{self._last_hours}h"
         try:
             attributes = await asyncio.to_thread(
