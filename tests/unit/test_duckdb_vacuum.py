@@ -121,8 +121,9 @@ async def test_purge_old_events_skips_vacuum_on_delete_failure(monkeypatch):
 
 def test_settings_defaults(monkeypatch):
     """Settings exposes RETENTION_DAYS=90 and VACUUM_ENABLED=True by default."""
-    # Isolate from any developer .env by passing _env_file=None and a valid token.
-    monkeypatch.setenv("AUTH_TOKEN", "a" * 32)
+    # Isolate from any developer .env by passing _env_file=None and a valid signing secret.
+    monkeypatch.delenv("DEV_AUTH_BYPASS", raising=False)
+    monkeypatch.setenv("SIGNING_SECRET", "a" * 32)
     from backend.core.config import Settings
 
     s = Settings(_env_file=None)

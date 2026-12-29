@@ -1,13 +1,11 @@
 """
-Tests for backend/core/auth.py — verify_token multi-operator + legacy fallback.
-
-The first 6 tests (legacy path) have been updated to pass a mock Request so the
-legacy path activates when the operators table lookup returns None.
-
-New tests cover: named operator lookup, legacy fallback, state injection, 401 cases.
+Tests for backend/core/auth.py — verify_token multi-operator auth, TOTP, download tokens,
+and loopback DEV_AUTH_BYPASS.
 """
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pyotp
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -15,17 +13,31 @@ from fastapi.security import HTTPAuthorizationCredentials
 from backend.core.rbac import OperatorContext
 
 
-def _mock_request(operator_row=None):
+def _mock_request(operator_row=None, headers=None, method="GET", path="/api/events"):
     """Build a mock Request whose sqlite store returns operator_row for any prefix lookup."""
     mock_request = MagicMock()
     mock_request.app.state.stores.sqlite.get_operator_by_prefix.return_value = operator_row
     mock_request.app.state.stores.sqlite.update_last_seen = MagicMock()
+    mock_request.app.state.stores.sqlite.get_kv.return_value = None
+    mock_request.app.state.stores.sqlite.set_kv = MagicMock()
     mock_request.state = MagicMock()
+    mock_request.method = method
+    mock_request.url.path = path
+    hdrs = {k.lower(): v for k, v in (headers or {}).items()}
+    mock_request.headers.get.side_effect = lambda key, default=None: hdrs.get(key.lower(), default)
     return mock_request
 
 
+def _settings(*, dev_auth_bypass=False, host="127.0.0.1", signing_secret="s" * 32):
+    return SimpleNamespace(
+        DEV_AUTH_BYPASS=dev_auth_bypass,
+        HOST=host,
+        SIGNING_SECRET=signing_secret,
+    )
+
+
 # ---------------------------------------------------------------------------
-# Legacy path tests (updated to pass mock Request)
+# Core verify_token unit tests
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -43,22 +55,23 @@ async def test_valid_token_passes():
         "totp_secret": None,
         "is_active": 1,
     }
-    with patch("backend.core.auth.settings") as mock_settings:
-        mock_settings.AUTH_TOKEN = "testtoken"
-        mock_settings.LEGACY_TOTP_SECRET = ""
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
         from backend.core.auth import verify_token
+
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=raw)
         req = _mock_request(operator_row=operator_row)
         result = await verify_token(request=req, credentials=creds)
         assert isinstance(result, OperatorContext)
         assert result.operator_id == "op-test"
+        assert result.totp_enabled is False
+        assert result.totp_verified is True
 
 
 @pytest.mark.asyncio
 async def test_missing_token_returns_401():
-    with patch("backend.core.auth.settings") as mock_settings:
-        mock_settings.AUTH_TOKEN = "testtoken"
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
         from backend.core.auth import verify_token
+
         req = _mock_request(operator_row=None)
         with pytest.raises(HTTPException) as exc_info:
             await verify_token(request=req, credentials=None)
@@ -67,9 +80,9 @@ async def test_missing_token_returns_401():
 
 @pytest.mark.asyncio
 async def test_wrong_token_returns_401():
-    with patch("backend.core.auth.settings") as mock_settings:
-        mock_settings.AUTH_TOKEN = "testtoken"
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
         from backend.core.auth import verify_token
+
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="wrongtoken")
         req = _mock_request(operator_row=None)
         with pytest.raises(HTTPException) as exc_info:
@@ -78,11 +91,50 @@ async def test_wrong_token_returns_401():
 
 
 @pytest.mark.asyncio
-async def test_empty_token_raises_401():
-    """Empty AUTH_TOKEN is misconfiguration — must reject all requests, not bypass auth."""
-    with patch("backend.core.auth.settings") as mock_settings:
-        mock_settings.AUTH_TOKEN = ""
+async def test_prefix_match_wrong_key_returns_401():
+    """Matching key_prefix with wrong full key must return 401."""
+    from backend.core.operator_utils import hash_api_key
+
+    operator_row = {
+        "operator_id": "op-collide",
+        "username": "alice",
+        "hashed_key": hash_api_key("samepref-real-key-123456"),
+        "role": "admin",
+        "totp_secret": None,
+        "is_active": 1,
+    }
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
         from backend.core.auth import verify_token
+
+        creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="samepref-wrong-key-999999")
+        req = _mock_request(operator_row=operator_row)
+        with pytest.raises(HTTPException) as exc_info:
+            await verify_token(request=req, credentials=creds)
+        assert exc_info.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_dev_auth_bypass_loopback_returns_dev_local_admin():
+    """DEV_AUTH_BYPASS=True on loopback with no credentials returns dev-local admin."""
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=True, host="127.0.0.1")):
+        from backend.core.auth import verify_token
+
+        req = _mock_request(operator_row=None)
+        result = await verify_token(request=req, credentials=None)
+        assert result.operator_id == "dev-local"
+        assert result.username == "dev-local"
+        assert result.role == "admin"
+        assert result.totp_enabled is False
+        assert result.totp_verified is True
+        assert req.state.operator is result
+
+
+@pytest.mark.asyncio
+async def test_dev_auth_bypass_non_loopback_rejected():
+    """Even if settings were mutated to non-loopback, verify_token refuses DEV_AUTH_BYPASS."""
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=True, host="0.0.0.0")):
+        from backend.core.auth import verify_token
+
         req = _mock_request(operator_row=None)
         with pytest.raises(HTTPException) as exc_info:
             await verify_token(request=req, credentials=None)
@@ -90,31 +142,32 @@ async def test_empty_token_raises_401():
 
 
 @pytest.mark.asyncio
-async def test_changeme_default_enforces_auth():
-    """AUTH_TOKEN='changeme' (new default) must require a valid token — no bypass."""
-    with patch("backend.core.auth.settings") as mock_settings:
-        mock_settings.AUTH_TOKEN = "changeme"
+async def test_dev_auth_bypass_still_rejects_invalid_bearer():
+    """When DEV_AUTH_BYPASS=True and credentials are supplied, invalid credentials raise 401."""
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=True, host="127.0.0.1")):
         from backend.core.auth import verify_token
+
+        creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="invalid-token")
         req = _mock_request(operator_row=None)
         with pytest.raises(HTTPException) as exc_info:
-            await verify_token(request=req, credentials=None)
+            await verify_token(request=req, credentials=creds)
         assert exc_info.value.status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_whitespace_only_token_raises_401():
-    """Whitespace-only AUTH_TOKEN is treated as empty (misconfiguration) — 401 for all."""
-    with patch("backend.core.auth.settings") as mock_settings:
-        mock_settings.AUTH_TOKEN = "   "
+async def test_dev_auth_bypass_still_rejects_invalid_dl_token():
+    """When DEV_AUTH_BYPASS=True and ?dl= is supplied, an invalid ?dl= raises 401."""
+    with patch("backend.core.auth.settings", _settings(dev_auth_bypass=True, host="127.0.0.1")):
         from backend.core.auth import verify_token
+
         req = _mock_request(operator_row=None)
         with pytest.raises(HTTPException) as exc_info:
-            await verify_token(request=req, credentials=None)
+            await verify_token(request=req, credentials=None, dl="invalid.token")
         assert exc_info.value.status_code == 401
 
 
 # ---------------------------------------------------------------------------
-# New tests: operator lookup path
+# Operator lookup & TOTP tests
 # ---------------------------------------------------------------------------
 
 class TestOperatorLookup:
@@ -134,35 +187,51 @@ class TestOperatorLookup:
             "is_active": 1,
         }
 
-        with patch("backend.core.auth.settings") as mock_settings:
-            mock_settings.AUTH_TOKEN = "changeme"
+        with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
             from backend.core.auth import verify_token
+
             creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=raw)
             req = _mock_request(operator_row=operator_row)
             result = await verify_token(request=req, credentials=creds)
 
         assert isinstance(result, OperatorContext)
         assert result.operator_id == "op-uuid-123"
-        assert result.operator_id != "legacy-admin"
         assert result.username == "alice"
+        assert result.role == "analyst"
 
     @pytest.mark.asyncio
-    async def test_legacy_token_fallback(self):
-        """When LEGACY_TOTP_SECRET is empty, legacy AUTH_TOKEN match succeeds without TOTP.
-        The 64-char random AUTH_TOKEN provides sufficient protection for local single-machine
-        deployments (see auth.py comment). TOTP is only enforced when LEGACY_TOTP_SECRET is set.
-        """
-        with patch("backend.core.auth.settings") as mock_settings:
-            mock_settings.AUTH_TOKEN = "my-secret-token"
-            mock_settings.LEGACY_TOTP_SECRET = ""  # TOTP not configured — raw token allowed
-            from backend.core.auth import verify_token
-            creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="my-secret-token")
-            req = _mock_request(operator_row=None)
-            result = await verify_token(request=req, credentials=creds)
+    async def test_operator_totp_valid_and_invalid(self):
+        """Operator with totp_secret passes with valid X-TOTP-Code and fails with bad code."""
+        from backend.core.operator_utils import hash_api_key
+        from backend.core.totp_utils import _seen_totp
 
-        assert result.operator_id == "legacy-admin"
-        assert result.role == "admin"
-        assert result.totp_verified is False  # no TOTP secret configured
+        _seen_totp.clear()
+        secret = pyotp.random_base32()
+        code = pyotp.TOTP(secret).now()
+        raw = "totp-operator-key-12345678"
+        operator_row = {
+            "operator_id": "op-totp-valid",
+            "username": "totpalice",
+            "hashed_key": hash_api_key(raw),
+            "role": "admin",
+            "totp_secret": secret,
+            "is_active": 1,
+        }
+
+        with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
+            from backend.core.auth import verify_token
+
+            creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=raw)
+            req_ok = _mock_request(operator_row=operator_row, headers={"X-TOTP-Code": code})
+            ctx = await verify_token(request=req_ok, credentials=creds)
+            assert ctx.totp_enabled is True
+            assert ctx.totp_verified is True
+
+            # Replayed code must fail with 401
+            req_replay = _mock_request(operator_row=operator_row, headers={"X-TOTP-Code": code})
+            with pytest.raises(HTTPException) as exc_info:
+                await verify_token(request=req_replay, credentials=creds)
+            assert exc_info.value.status_code == 401
 
     @pytest.mark.asyncio
     async def test_state_injection(self):
@@ -179,10 +248,9 @@ class TestOperatorLookup:
             "totp_secret": None,
             "is_active": 1,
         }
-        with patch("backend.core.auth.settings") as mock_settings:
-            mock_settings.AUTH_TOKEN = "my-secret-token"
-            mock_settings.LEGACY_TOTP_SECRET = ""
+        with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
             from backend.core.auth import verify_token
+
             creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=raw)
             req = _mock_request(operator_row=operator_row)
             result = await verify_token(request=req, credentials=creds)
@@ -193,10 +261,10 @@ class TestOperatorLookup:
 
     @pytest.mark.asyncio
     async def test_no_token_401(self):
-        """No bearer token and no ?token= raises HTTPException(401)."""
-        with patch("backend.core.auth.settings") as mock_settings:
-            mock_settings.AUTH_TOKEN = "my-secret-token"
+        """No bearer token and no ?dl= raises HTTPException(401) when bypass is disabled."""
+        with patch("backend.core.auth.settings", _settings(dev_auth_bypass=False)):
             from backend.core.auth import verify_token
+
             req = _mock_request(operator_row=None)
             with pytest.raises(HTTPException) as exc_info:
                 await verify_token(request=req, credentials=None)
@@ -208,10 +276,10 @@ class TestAuditAttribution:
     async def test_operator_id_in_audit(self):
         """OllamaClient.generate() emits operator_id in llm_audit log extra."""
         import logging
-        from unittest.mock import AsyncMock, patch
+        from unittest.mock import AsyncMock
+
         from backend.services.ollama_client import OllamaClient
 
-        # Capture audit log records
         audit_records = []
 
         class _Capture(logging.Handler):
@@ -225,7 +293,6 @@ class TestAuditAttribution:
 
         try:
             client = OllamaClient()
-            # Patch the httpx client to avoid real network calls
             mock_resp = MagicMock()
             mock_resp.raise_for_status = MagicMock()
             mock_resp.json.return_value = {"response": "test answer"}
@@ -237,7 +304,6 @@ class TestAuditAttribution:
             audit_logger.removeHandler(handler)
             await client.close()
 
-        # Find the "start" audit log entry
         start_records = [r for r in audit_records if getattr(r, "event_type", None) == "llm_generate"]
         assert len(start_records) >= 1
         assert any(getattr(r, "operator_id", None) == "op-uuid-123" for r in start_records)

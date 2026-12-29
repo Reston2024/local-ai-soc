@@ -6,12 +6,10 @@ TestBcrypt       — hash_api_key / verify_api_key correctness
 TestBootstrap    — bootstrap_admin_if_empty idempotency
 TestOperatorContext — OperatorContext dataclass defaults
 """
-import pytest
 
-from backend.stores.sqlite_store import SQLiteStore
-from backend.core.operator_utils import hash_api_key, verify_api_key, generate_api_key, key_prefix
+from backend.core.operator_utils import generate_api_key, hash_api_key, key_prefix, verify_api_key
 from backend.core.rbac import OperatorContext
-
+from backend.stores.sqlite_store import SQLiteStore
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -64,22 +62,25 @@ class TestBcrypt:
 
 
 # ---------------------------------------------------------------------------
-# TestBootstrap
+# TestOperatorStoreCRUD
 # ---------------------------------------------------------------------------
 
-class TestBootstrap:
-    def test_inserts_admin_when_empty(self):
+class TestOperatorStoreCRUD:
+    def test_bootstrap_admin_if_empty_removed(self):
         store = _memory_store()
-        store.bootstrap_admin_if_empty("mytoken")
-        count = store._conn.execute("SELECT COUNT(*) FROM operators").fetchone()[0]
-        assert count == 1, "should have inserted exactly one admin operator"
+        assert not hasattr(store, "bootstrap_admin_if_empty")
 
-    def test_noop_when_operators_exist(self):
+    def test_create_and_lookup_operator(self):
         store = _memory_store()
-        store.bootstrap_admin_if_empty("mytoken")
-        store.bootstrap_admin_if_empty("mytoken")  # call twice
-        count = store._conn.execute("SELECT COUNT(*) FROM operators").fetchone()[0]
-        assert count == 1, "second call should be a no-op — still exactly one operator"
+        raw = generate_api_key()
+        hashed = hash_api_key(raw)
+        prefix = key_prefix(raw)
+        store.create_operator("op-1", "alice", hashed, prefix, role="admin")
+        row = store.get_operator_by_prefix(prefix)
+        assert row is not None
+        assert row["operator_id"] == "op-1"
+        assert row["username"] == "alice"
+        assert verify_api_key(raw, row["hashed_key"]) is True
 
 
 # ---------------------------------------------------------------------------

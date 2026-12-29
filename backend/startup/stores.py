@@ -10,7 +10,6 @@ Returns the Stores container so callers can reference it for workers/collectors.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from backend.core.config import Settings
@@ -83,7 +82,7 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     Startup order:
       1. DuckDB — start write worker FIRST, then initialise schema
       2. Vector store — embedded DuckDB (soc_evidence + feedback_verdicts)
-      3. SQLite — admin bootstrap + playbook seeding
+      3. SQLite — playbook seeding
       4. Stores container
       5. OllamaClient + model digest verification
       6. IocStore + feed workers (Phase 33)
@@ -127,10 +126,6 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # 3. SQLite store
     # ------------------------------------------------------------------
     sqlite_store = SQLiteStore(data_dir=settings.DATA_DIR)
-
-    # Bootstrap legacy admin operator if operators table is empty
-    sqlite_store.bootstrap_admin_if_empty(auth_token=settings.AUTH_TOKEN)
-    log.info("Operator bootstrap complete")
 
     # Seed built-in playbooks (idempotent — no-op if already seeded)
     try:
@@ -268,8 +263,9 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # 11. Phase 43: CorrelationEngine
     # ------------------------------------------------------------------
     try:
-        from detections.correlation_engine import CorrelationEngine as _CorrelationEngine
         from pathlib import Path as _CEPath
+
+        from detections.correlation_engine import CorrelationEngine as _CorrelationEngine
         _correlation_engine = _CorrelationEngine(stores=stores)
         app.state.correlation_engine = _correlation_engine
         app.state._correlation_engine_for_ingester = _correlation_engine
@@ -313,11 +309,13 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     _thehive_scheduler = None
     try:
         if settings.THEHIVE_ENABLED:
-            from apscheduler.schedulers.asyncio import AsyncIOScheduler as _AsyncIOScheduler
-            from backend.services.thehive_client import TheHiveClient as _TheHiveClient
-            from backend.services.thehive_sync import sync_thehive_closures, drain_pending_cases
-            from datetime import timedelta as _timedelta
             from datetime import datetime as _datetime
+            from datetime import timedelta as _timedelta
+
+            from apscheduler.schedulers.asyncio import AsyncIOScheduler as _AsyncIOScheduler
+
+            from backend.services.thehive_client import TheHiveClient as _TheHiveClient
+            from backend.services.thehive_sync import drain_pending_cases, sync_thehive_closures
             _thehive_client = _TheHiveClient(url=settings.THEHIVE_URL, api_key=settings.THEHIVE_API_KEY)
             app.state.thehive_client = _thehive_client
             _thehive_scheduler = _AsyncIOScheduler()
@@ -350,10 +348,8 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # 15. Phase 53: Privacy blocklist store + worker + scan loop
     # ------------------------------------------------------------------
     try:
-        from backend.services.intel.privacy_blocklist import (
-            PrivacyBlocklistStore as _PrivacyBlocklistStore,
-            PrivacyWorker as _PrivacyWorker,
-        )
+        from backend.services.intel.privacy_blocklist import PrivacyBlocklistStore as _PrivacyBlocklistStore
+        from backend.services.intel.privacy_blocklist import PrivacyWorker as _PrivacyWorker
         if settings.PRIVACY_ENABLED:
             # Pass the db_path string so PrivacyBlocklistStore opens its own
             # dedicated connection — avoids WAL races on the shared sqlite_store

@@ -61,12 +61,12 @@ try {
     else { fail "Export CSV" "HTTP $csvStatus" }
 } catch { fail "Export CSV" $_.Exception.Message }
 
-# 8. Ingest upload route exists
+# 8. Ingest file route exists
 try {
     $r = Invoke-RestMethod "$base/openapi.json" -TimeoutSec 5
-    if ($r.paths.'/api/ingest/upload') { ok "Ingest upload route registered" }
-    else { fail "Ingest upload route" "Not in OpenAPI paths" }
-} catch { fail "Ingest upload route" $_.Exception.Message }
+    if ($r.paths.'/api/ingest/file') { ok "Ingest file route registered" }
+    else { fail "Ingest file route" "Not in OpenAPI paths" }
+} catch { fail "Ingest file route" $_.Exception.Message }
 
 # 9. Query ask route exists
 try {
@@ -94,7 +94,7 @@ if (Test-Path 'C:\Users\Admin\AI-SOC-Brain\dashboard\dist\index.html') {
 try {
     $fixtureFile = 'C:\Users\Admin\AI-SOC-Brain\fixtures\security_events.ndjson'
     # Use curl.exe (always available on Windows 10+) to avoid .NET type loading issues
-    $curlOut = & curl.exe -s -w "`n%{http_code}" -X POST "$base/api/ingest/upload" -F "file=@$fixtureFile" 2>&1
+    $curlOut = & curl.exe -s -w "`n%{http_code}" -X POST "$base/api/ingest/file" -F "file=@$fixtureFile" 2>&1
     $lines = $curlOut -split "`n"
     $statusCode = ($lines | Select-Object -Last 1).Trim()
     $body = ($lines | Select-Object -SkipLast 1) -join ""

@@ -188,14 +188,14 @@ class TestIngestFileUpload:
         resp = client.post("/api/ingest/file")
         assert resp.status_code == 422
 
-    def test_legacy_upload_endpoint_accepts_csv(self, tmp_path):
+    def test_legacy_upload_endpoint_removed_returns_404(self, tmp_path):
         client, _ = _build_app(tmp_path)
         csv_content = b"event_id,event_type\nevt-1,process_create\n"
         resp = client.post(
             "/api/ingest/upload",
             files={"file": ("events.csv", io.BytesIO(csv_content), "text/csv")},
         )
-        assert resp.status_code == 202
+        assert resp.status_code == 404
 
 
 class TestIngestJobStatus:

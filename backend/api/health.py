@@ -30,9 +30,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Security
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends, HTTPException, Request, Security
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.core.auth import verify_token
 from backend.core.config import settings
@@ -46,7 +46,6 @@ _optional_bearer = HTTPBearer(auto_error=False)
 async def _optional_operator(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Security(_optional_bearer),
-    token: str | None = Query(default=None),
 ) -> bool:
     """Return True when the request carries valid credentials; never raises 401."""
     # Honour app.dependency_overrides[verify_token] (used by the test suite).
@@ -54,7 +53,7 @@ async def _optional_operator(
     if override is not None:
         return True
     try:
-        await verify_token(request, credentials, token, None)
+        await verify_token(request, credentials, None)
         return True
     except HTTPException:
         return False
@@ -223,8 +222,8 @@ async def _check_misp(request: Request) -> dict[str, Any]:
 async def _check_spiderfoot() -> dict:
     """Ping SpiderFoot container on port 5001."""
     try:
-        from backend.services.spiderfoot_client import SpiderFootClient
         from backend.core.config import settings
+        from backend.services.spiderfoot_client import SpiderFootClient
         client = SpiderFootClient(base_url=settings.SPIDERFOOT_BASE_URL)
         alive = await client.ping()
         return {"status": "ok" if alive else "unreachable", "port": 5001}
@@ -335,7 +334,7 @@ async def network_health() -> JSONResponse:
         ok = await asyncio.to_thread(_tcp_check, host, port)
         return label, {"status": "up" if ok else "down", "host": host, "port": port}
 
-    results = await asyncio.gather(*[_check(l, h, p) for l, h, p in checks])
+    results = await asyncio.gather(*[_check(lbl, h, p) for lbl, h, p in checks])
     for label, info in results:
         devices[label] = info
 

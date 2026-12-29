@@ -131,9 +131,9 @@ class TestIngestEndpoints:
         resp = client.get("/api/ingest/jobs")
         assert resp.status_code in (200, 404, 422)
 
-    def test_ingest_upload_no_file(self, tmp_path):
+    def test_ingest_file_no_file(self, tmp_path):
         client, _, _ = _build_app_with_real_sqlite(tmp_path)
-        resp = client.post("/api/ingest/upload")
+        resp = client.post("/api/ingest/file")
         # Missing file should return validation error
         assert resp.status_code in (400, 422)
 

@@ -10,72 +10,89 @@ Requirements covered: P23.5-T01, P23.5-T02, P23.5-T09, P23.5-T11, P23.5-T12
 import pytest
 
 
-def test_default_token_rejected():
+def test_default_token_rejected(monkeypatch):
     """
-    T01: Settings must raise ValueError/ValidationError when AUTH_TOKEN == 'changeme' or len < 32.
-    Verifies the model_validator(mode='after') added in plan 23.5-02.
+    T01: Settings must raise ValueError/ValidationError when DEV_AUTH_BYPASS=False
+    and SIGNING_SECRET is empty, 'changeme', or len < 32, and must reject
+    DEV_AUTH_BYPASS=True on non-loopback hosts.
     """
     from pydantic import ValidationError
 
     from backend.core.config import Settings
 
+    monkeypatch.delenv("SIGNING_SECRET", raising=False)
+    monkeypatch.delenv("DEV_AUTH_BYPASS", raising=False)
+
     # Default value "changeme" must be rejected
     with pytest.raises((ValueError, ValidationError)):
-        Settings(AUTH_TOKEN="changeme")
+        Settings(_env_file=None, DEV_AUTH_BYPASS=False, SIGNING_SECRET="changeme")
 
-    # Weak token (too short, < 32 chars) must be rejected
+    # Weak secret (too short, < 32 chars) must be rejected
     with pytest.raises((ValueError, ValidationError)):
-        Settings(AUTH_TOKEN="tooshort")
+        Settings(_env_file=None, DEV_AUTH_BYPASS=False, SIGNING_SECRET="tooshort")
 
-    # Strong token (>= 32 chars) must succeed
-    strong = Settings(AUTH_TOKEN="a" * 32)
-    assert strong.AUTH_TOKEN == "a" * 32
+    # Strong secret (>= 32 chars) must succeed
+    strong = Settings(_env_file=None, DEV_AUTH_BYPASS=False, SIGNING_SECRET="a" * 32)
+    assert strong.SIGNING_SECRET == "a" * 32
 
-    # Explicit dev bypass value is accepted (allows intentional weak tokens for local dev)
-    dev = Settings(AUTH_TOKEN="dev-only-bypass")
-    assert dev.AUTH_TOKEN == "dev-only-bypass"
+    # Loopback DEV_AUTH_BYPASS succeeds and generates an ephemeral 32-byte hex secret
+    dev = Settings(_env_file=None, DEV_AUTH_BYPASS=True, HOST="127.0.0.1")
+    assert dev.DEV_AUTH_BYPASS is True
+    assert len(dev.SIGNING_SECRET) == 64
+
+    # Non-loopback DEV_AUTH_BYPASS must be rejected
+    with pytest.raises((ValueError, ValidationError)):
+        Settings(_env_file=None, DEV_AUTH_BYPASS=True, HOST="0.0.0.0")
 
 
 @pytest.mark.asyncio
-async def test_legacy_path_requires_totp(monkeypatch):
+async def test_operator_totp_required_and_legacy_token_rejected(monkeypatch):
     """
-    T02: The legacy-admin path in auth.py must return 401 when TOTP code is absent.
-    Verifies TOTP enforcement on the legacy hmac path (line ~130 in auth.py).
-    Tests verify_token() directly as a unit test — no full app needed.
+    T02: Named operators with TOTP enabled must get 401 when X-TOTP-Code is absent,
+    and unknown tokens (no matching operator row) are rejected with 401 (no legacy-admin fallback).
     """
+    from types import SimpleNamespace
     from unittest.mock import MagicMock
 
     from fastapi import HTTPException
     from fastapi.security import HTTPAuthorizationCredentials
 
     from backend.core.auth import verify_token
+    from backend.core.operator_utils import generate_api_key, hash_api_key
 
-    strong_token = "a" * 32
-    mock_settings = MagicMock()
-    mock_settings.AUTH_TOKEN = strong_token
-    # Non-empty secret activates TOTP enforcement on the legacy path.
-    # Empty string means "no TOTP configured → allow token-only access",
-    # so we must supply a real secret to test the 401-on-missing-code path.
-    mock_settings.LEGACY_TOTP_SECRET = "JBSWY3DPEHPK3PXP"
+    monkeypatch.setattr(
+        "backend.core.auth.settings",
+        SimpleNamespace(SIGNING_SECRET="a" * 32, DEV_AUTH_BYPASS=False, HOST="127.0.0.1"),
+    )
 
-    monkeypatch.setattr("backend.core.auth.settings", mock_settings)
+    raw_key = generate_api_key()
+    operator_row = {
+        "operator_id": "op-totp-1",
+        "username": "alice",
+        "hashed_key": hash_api_key(raw_key),
+        "role": "admin",
+        "totp_secret": "JBSWY3DPEHPK3PXP",
+        "is_active": 1,
+    }
 
-    # Build a mock request: no operator in sqlite (falls through to legacy path)
     mock_request = MagicMock()
-    mock_request.app.state.stores.sqlite.get_operator_by_prefix.return_value = None
+    mock_request.app.state.stores.sqlite.get_operator_by_prefix.return_value = operator_row
     mock_request.app.state.stores.sqlite.update_last_seen = MagicMock()
     mock_request.state = MagicMock()
     mock_request.headers.get.return_value = None  # no X-TOTP-Code header
 
-    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=strong_token)
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=raw_key)
 
-    # With LEGACY_TOTP_SECRET="" and no TOTP header — must raise 401
     with pytest.raises(HTTPException) as exc_info:
         await verify_token(request=mock_request, credentials=creds)
     assert exc_info.value.status_code == 401
-    # Detail must mention legacy path or TOTP
-    detail = exc_info.value.detail.lower()
-    assert "legacy" in detail or "totp" in detail
+    assert exc_info.value.detail == "TOTP code required (X-TOTP-Code header)"
+
+    # Unknown token (no operator row) must be rejected — legacy fallback is removed
+    mock_request.app.state.stores.sqlite.get_operator_by_prefix.return_value = None
+    with pytest.raises(HTTPException) as exc_info_unknown:
+        await verify_token(request=mock_request, credentials=creds)
+    assert exc_info_unknown.value.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -84,13 +101,12 @@ async def test_health_no_path_leak():
     T09/E3-04: /health component error detail must not expose filesystem paths or tracebacks.
     Verifies that health check error responses are sanitised before returning to clients.
     """
-    from unittest.mock import AsyncMock, MagicMock, patch
+    from unittest.mock import AsyncMock, MagicMock
 
+    from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from backend.api.health import router
-
-    from fastapi import FastAPI
 
     app = FastAPI()
     app.include_router(router)
@@ -151,7 +167,7 @@ def test_totp_replay_after_restart():
     import time
     from unittest.mock import MagicMock
 
-    from backend.core.totp_utils import _totp_cache_key, _totp_already_seen, _seen_totp, verify_totp
+    from backend.core.totp_utils import _seen_totp, _totp_already_seen, _totp_cache_key
 
     operator_id = "test-operator"
     test_code = "123456"
@@ -207,7 +223,7 @@ async def test_full_prompt_logged():
     and its SHA-256 hash in the llm_calls table so that prompt injection can be audited.
     """
     import hashlib
-    from unittest.mock import AsyncMock, MagicMock, call
+    from unittest.mock import MagicMock
 
     from backend.services.ollama_client import OllamaClient
 

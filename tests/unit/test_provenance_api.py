@@ -3,22 +3,17 @@
 Verifies that all 4 GET provenance endpoints return HTTP 401 when called
 without a valid auth token.
 """
-import pytest
-
-from backend.models.provenance import (
-    IngestProvenanceRecord,
-    DetectionProvenanceRecord,
-    LlmProvenanceRecord,
-    PlaybookProvenanceRecord,
-)
 
 
-def test_provenance_endpoints_require_auth():
+
+def test_provenance_endpoints_require_auth(monkeypatch):
     """All 4 GET provenance endpoints return HTTP 401 when called without an auth token."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from backend.api.provenance import router as provenance_router
 
+    monkeypatch.setattr("backend.core.auth.settings.DEV_AUTH_BYPASS", False)
     app = FastAPI()
     app.include_router(provenance_router)
     # No dependency overrides — auth is NOT bypassed

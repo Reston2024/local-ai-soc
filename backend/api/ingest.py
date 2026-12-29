@@ -335,27 +335,6 @@ async def upload_file(
 
 
 # ---------------------------------------------------------------------------
-# DEPRECATED — scheduled for removal 2026-07-01 (see DEPRECATION.md)
-# This endpoint remains for backward compatibility only. Use POST /api/ingest/file instead.
-# ---------------------------------------------------------------------------
-
-
-@router.post("/upload", status_code=202)
-async def upload_file_legacy(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    case_id: str | None = None,
-) -> JSONResponse:
-    """
-    Legacy upload endpoint — delegates to /ingest/file behaviour.
-
-    Preserved for backwards compatibility with clients that target /ingest/upload.
-    """
-    return await upload_file(request, background_tasks, file, case_id)
-
-
-# ---------------------------------------------------------------------------
 # Job status endpoint
 # ---------------------------------------------------------------------------
 

@@ -4,8 +4,12 @@ Application configuration loaded from environment / .env file.
 Uses pydantic-settings for type-validated settings with .env file support.
 """
 
+import secrets
+
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 class Settings(BaseSettings):
@@ -136,17 +140,13 @@ class Settings(BaseSettings):
     CORRELATION_LOOKBACK_HOURS: int = 2          # Window of events to analyze
     CORRELATION_DEDUP_WINDOW_MINUTES: int = 60   # Suppress repeat correlation alerts
 
-    # Authentication — default is non-empty so auth is ON by default.
-    # Set AUTH_TOKEN= in .env to override. An empty string is treated as
-    # misconfiguration and will cause ALL requests to be rejected.
-    # The value "dev-only-bypass" is the explicit local dev bypass — all other
-    # tokens shorter than 32 characters are rejected at startup.
-    AUTH_TOKEN: str = "changeme"
-
-    # Legacy admin path TOTP secret — empty string disables the legacy path entirely.
-    # Set LEGACY_TOTP_SECRET=<base32-secret> in .env to enable the legacy admin path
-    # with TOTP MFA. Leave empty (default) to disable the legacy path completely.
-    LEGACY_TOTP_SECRET: str = ""
+    # Authentication & download-token signing
+    # SIGNING_SECRET signs short-lived download tokens (?dl=). Must be >= 32 chars
+    # when DEV_AUTH_BYPASS=False. When DEV_AUTH_BYPASS=True on a loopback HOST and
+    # SIGNING_SECRET is empty, an ephemeral 32-byte hex secret is generated at
+    # Settings construction time.
+    SIGNING_SECRET: str = ""
+    DEV_AUTH_BYPASS: bool = False
 
     # Phase 51: SpiderFoot OSINT investigation platform
     SPIDERFOOT_BASE_URL: str = "http://localhost:5001"
@@ -188,26 +188,32 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     @model_validator(mode="after")
-    def reject_default_auth_token(self) -> "Settings":
-        """Reject startup if AUTH_TOKEN is the default 'changeme' or is weak.
+    def validate_auth_settings(self) -> "Settings":
+        """Enforce loopback-only DEV_AUTH_BYPASS and strong SIGNING_SECRET.
 
         Raises ValueError so pydantic wraps it in ValidationError at Settings()
         construction time — never at request time.
-
-        The value 'dev-only-bypass' is explicitly allowed for local development
-        without a .env file. All other values shorter than 32 characters are rejected.
         """
-        token = self.AUTH_TOKEN
-        _ALLOWED_WEAK = {"dev-only-bypass"}
-        if token == "changeme":
+        if self.DEV_AUTH_BYPASS:
+            if self.HOST.strip() not in _LOOPBACK_HOSTS:
+                raise ValueError(
+                    f"DEV_AUTH_BYPASS=True is only permitted on loopback hosts "
+                    f"({', '.join(sorted(_LOOPBACK_HOSTS))}), got HOST={self.HOST!r}."
+                )
+            if not self.SIGNING_SECRET.strip():
+                self.SIGNING_SECRET = secrets.token_hex(32)
+            return self
+
+        secret = self.SIGNING_SECRET.strip()
+        if not secret or secret == "changeme":
             raise ValueError(
-                "AUTH_TOKEN is set to the default 'changeme'. "
-                "Generate a strong token: python -c \"import secrets; print(secrets.token_hex(32))\" "
-                "and set AUTH_TOKEN=<token> in your .env file."
+                "SIGNING_SECRET is missing or set to 'changeme'. "
+                "Generate a strong secret: python -c \"import secrets; print(secrets.token_hex(32))\" "
+                "and set SIGNING_SECRET=<secret> in your .env file."
             )
-        if token not in _ALLOWED_WEAK and len(token) < 32:
+        if len(secret) < 32:
             raise ValueError(
-                f"AUTH_TOKEN is too short ({len(token)} chars). "
+                f"SIGNING_SECRET is too short ({len(secret)} chars). "
                 "Minimum 32 characters required. "
                 "Generate: python -c \"import secrets; print(secrets.token_hex(32))\""
             )
