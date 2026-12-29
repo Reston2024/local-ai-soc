@@ -26,9 +26,9 @@ from backend.services.intel.feed_sync import (
 )
 from backend.services.intel.ioc_store import IocStore
 from backend.services.ollama_client import OllamaClient
-from backend.stores.chroma_store import ChromaStore
 from backend.stores.duckdb_store import DuckDBStore
 from backend.stores.sqlite_store import SQLiteStore
+from backend.stores.vector_store import DuckDBVectorStore
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -82,7 +82,7 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
 
     Startup order:
       1. DuckDB — start write worker FIRST, then initialise schema
-      2. Chroma — default collections + feedback_verdicts
+      2. Vector store — embedded DuckDB (soc_evidence + feedback_verdicts)
       3. SQLite — admin bootstrap + playbook seeding
       4. Stores container
       5. OllamaClient + model digest verification
@@ -108,24 +108,20 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     await duckdb_store.initialise_schema()
 
     # ------------------------------------------------------------------
-    # 2. Chroma store
+    # 2. Embedded DuckDB vector store
     # ------------------------------------------------------------------
-    chroma_store = ChromaStore(
-        data_dir=settings.DATA_DIR,
-        chroma_url=settings.CHROMA_URL,
-        chroma_token=settings.CHROMA_TOKEN,
-    )
-    await chroma_store.initialise_default_collections(embed_model=settings.OLLAMA_EMBED_MODEL)
+    vector_store = DuckDBVectorStore(data_dir=settings.DATA_DIR)
+    await vector_store.initialise_default_collections(embed_model=settings.OLLAMA_EMBED_MODEL)
 
     # Phase 44: feedback_verdicts collection for k-NN similar incident retrieval
     try:
-        await chroma_store.get_or_create_collection_async(
+        await vector_store.get_or_create_collection_async(
             "feedback_verdicts",
-            metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "hnsw:space": "cosine"},
+            metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "distance_metric": "cosine"},
         )
-        log.info("feedback_verdicts Chroma collection ready (Phase 44)")
+        log.info("feedback_verdicts vector collection ready (Phase 44)")
     except Exception as exc:
-        log.warning("feedback_verdicts Chroma collection init failed (non-fatal): %s", exc)
+        log.warning("feedback_verdicts vector collection init failed (non-fatal): %s", exc)
 
     # ------------------------------------------------------------------
     # 3. SQLite store
@@ -148,7 +144,7 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # ------------------------------------------------------------------
     stores = Stores(
         duckdb=duckdb_store,
-        chroma=chroma_store,
+        vectors=vector_store,
         sqlite=sqlite_store,
     )
 

@@ -8,7 +8,7 @@ pytestmark = pytest.mark.unit
 
 
 async def _make_stores(tmp_path):
-    """Build a Stores object with a real DuckDB + mock Chroma/SQLite."""
+    """Build a Stores object with a real DuckDB + mock vector/SQLite stores."""
     from backend.core.deps import Stores
     from backend.stores.duckdb_store import DuckDBStore
 
@@ -16,15 +16,15 @@ async def _make_stores(tmp_path):
     duckdb_store.start_write_worker()
     await duckdb_store.initialise_schema()
 
-    chroma_store = MagicMock()
-    chroma_store.upsert_events = AsyncMock(return_value=None)
-    chroma_store.add_documents_async = AsyncMock(return_value=None)
+    vector_store = MagicMock()
+    vector_store.upsert_events = AsyncMock(return_value=None)
+    vector_store.add_documents_async = AsyncMock(return_value=None)
 
     sqlite_store = MagicMock()
     sqlite_store.upsert_entity = MagicMock(return_value=None)
     sqlite_store.insert_edge = MagicMock(return_value=None)
 
-    return Stores(duckdb=duckdb_store, chroma=chroma_store, sqlite=sqlite_store)
+    return Stores(duckdb=duckdb_store, vectors=vector_store, sqlite=sqlite_store)
 
 
 def _make_ollama():

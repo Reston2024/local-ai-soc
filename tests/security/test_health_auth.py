@@ -18,8 +18,8 @@ def client(monkeypatch):
     app = create_app()
     stores = MagicMock()
     stores.duckdb.fetch_all = AsyncMock(return_value=[(1,)])
-    stores.chroma.list_collections_async = AsyncMock(return_value=[])
-    stores.chroma.mode = "local_fallback"
+    stores.vectors.list_collections_async = AsyncMock(return_value=[])
+    stores.vectors.mode = "embedded_duckdb"
     stores.sqlite._conn.execute.return_value.fetchone.return_value = (0,)
     stores.sqlite.health_check = MagicMock(return_value={})
     app.state.stores = stores

@@ -102,9 +102,9 @@ async def test_health_no_path_leak():
         side_effect=RuntimeError(f"Cannot open database: {fake_path}")
     )
 
-    fake_chroma = MagicMock()
-    fake_chroma.list_collections_async = AsyncMock(
-        side_effect=RuntimeError(f"Chroma directory not found: {fake_path}")
+    fake_vectors = MagicMock()
+    fake_vectors.list_collections_async = AsyncMock(
+        side_effect=RuntimeError(f"Vector store database not found: {fake_path}")
     )
 
     fake_sqlite = MagicMock()
@@ -117,7 +117,7 @@ async def test_health_no_path_leak():
 
     fake_stores = MagicMock()
     fake_stores.duckdb = fake_duckdb
-    fake_stores.chroma = fake_chroma
+    fake_stores.vectors = fake_vectors
     fake_stores.sqlite = fake_sqlite
 
     app.state.stores = fake_stores

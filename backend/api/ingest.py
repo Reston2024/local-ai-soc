@@ -8,7 +8,7 @@ Endpoints:
   GET  /ingest/jobs/{id}   — poll ingestion job status
 
 The /ingest/file and /ingest/events endpoints use IngestionLoader which
-handles parsing, normalisation, deduplication, DuckDB inserts, Chroma
+handles parsing, normalisation, deduplication, DuckDB inserts, vector
 embedding, and SQLite graph extraction in one pipeline call.
 """
 
@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from backend.core.logging import get_logger
 from backend.core.rate_limit import limiter
 from backend.models.event import NormalizedEvent
-from backend.stores.chroma_store import DEFAULT_COLLECTION
+from backend.stores.vector_store import DEFAULT_COLLECTION
 from ingestion.loader import IngestionLoader, get_job_status
 
 log = get_logger(__name__)
@@ -79,7 +79,7 @@ def _get_loader(request: Request) -> IngestionLoader:
 
 async def _store_event_direct(event: NormalizedEvent, request: Request) -> None:
     """
-    Write a single event directly to DuckDB and optionally embed into Chroma.
+    Write a single event directly to DuckDB and optionally embed into the vector store.
     Used by the /event single-event endpoint for low-latency ingestion.
     """
     stores = request.app.state.stores
@@ -92,7 +92,7 @@ async def _store_event_direct(event: NormalizedEvent, request: Request) -> None:
     row = event.to_duckdb_row()
     await stores.duckdb.execute_write(_INSERT_EVENT_SQL, list(row))
 
-    # Generate embedding and store in Chroma (non-fatal if Ollama is offline)
+    # Generate embedding and store in vector store (non-fatal if Ollama is offline)
     try:
         ollama = request.app.state.ollama
         text = event.to_embedding_text()
@@ -106,7 +106,7 @@ async def _store_event_direct(event: NormalizedEvent, request: Request) -> None:
                     "severity": event.severity or "",
                     "case_id": event.case_id or "",
                 }
-                await stores.chroma.add_documents_async(
+                await stores.vectors.add_documents_async(
                     collection_name=DEFAULT_COLLECTION,
                     ids=[event.event_id],
                     documents=[text],
@@ -115,7 +115,7 @@ async def _store_event_direct(event: NormalizedEvent, request: Request) -> None:
                 )
     except Exception as exc:
         log.warning(
-            "Chroma embedding skipped",
+            "Vector embedding skipped",
             event_id=event.event_id,
             error=str(exc),
         )
@@ -131,7 +131,7 @@ async def ingest_event(event: NormalizedEvent, request: Request) -> JSONResponse
     """
     Ingest a single pre-normalized event.
 
-    Stores the event in DuckDB and enqueues an embedding for Chroma.
+    Stores the event in DuckDB and enqueues an embedding for the vector store.
     Returns 201 with the stored event_id on success.
     """
     if not event.event_id:
@@ -169,7 +169,7 @@ async def ingest_events(
     Ingest a batch of pre-normalized events using the full ingestion pipeline.
 
     Runs: normalisation → deduplication → DuckDB batch INSERT →
-          Chroma embeddings → entity/edge extraction → SQLite graph.
+          vector embeddings → entity/edge extraction → SQLite graph.
 
     Returns 201 with parsed/loaded/embedded/edges_created counts.
     """

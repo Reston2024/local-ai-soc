@@ -127,12 +127,6 @@ class Settings(BaseSettings):
     MONITOR_FIREWALL_HOST: str = ""     # e.g. "192.168.1.1:444"
     MONITOR_GMKTEC_HOST: str = ""       # e.g. "192.168.1.22:9200"
 
-    # ChromaDB — remote HTTP client (preferred) vs local PersistentClient (fallback)
-    # Set CHROMA_URL to point at a remote Chroma server (e.g. http://192.168.1.22:8200).
-    # Leave empty to use local PersistentClient at DATA_DIR/chroma.
-    CHROMA_URL: str = ""          # e.g. "http://192.168.1.22:8200"
-    CHROMA_TOKEN: str = ""        # Bearer token for remote Chroma (X-Chroma-Token header)
-
     # Phase 42: Streaming behavioral profiles
     ANOMALY_THRESHOLD: float = 0.7     # Score above this triggers synthetic detection
     ANOMALY_MODEL_DIR: str = "data/anomaly_models"  # Per-entity model storage

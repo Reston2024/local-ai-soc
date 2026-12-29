@@ -27,7 +27,7 @@ def test_build_agent():
         stores = SimpleNamespace(
             duckdb=SimpleNamespace(_db_path=db_path),
             sqlite=SimpleNamespace(_db_path=os.path.join(tmp, "soc.db")),
-            chroma=SimpleNamespace(_data_dir=tmp),
+            vectors=SimpleNamespace(),
         )
         agent = build_agent(stores)
         assert isinstance(agent, ToolCallingAgent)
@@ -44,7 +44,7 @@ def test_max_steps_limit():
         stores = SimpleNamespace(
             duckdb=SimpleNamespace(_db_path=os.path.join(tmp, "e.duckdb")),
             sqlite=SimpleNamespace(_db_path=os.path.join(tmp, "s.db")),
-            chroma=SimpleNamespace(_data_dir=tmp),
+            vectors=SimpleNamespace(),
         )
         agent = build_agent(stores)
         assert agent.max_steps == 10

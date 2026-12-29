@@ -25,9 +25,9 @@ def _make_mock_stores():
     stores = MagicMock()
     stores.duckdb = MagicMock()
     stores.duckdb.fetch_all = AsyncMock(return_value=[[1]])
-    stores.chroma = MagicMock()
-    stores.chroma.list_collections_async = AsyncMock(return_value=[])
-    stores.chroma.mode = "local"
+    stores.vectors = MagicMock()
+    stores.vectors.list_collections_async = AsyncMock(return_value=[])
+    stores.vectors.mode = "embedded_duckdb"
     stores.sqlite = MagicMock()
     stores.sqlite.health_check = MagicMock(return_value={"user_version": 1})
     stores.sqlite._conn = MagicMock()

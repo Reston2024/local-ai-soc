@@ -1,10 +1,10 @@
 """
-Rebuild ChromaDB collections from source data using bge-m3 embeddings.
+Rebuild embedded DuckDB vector store collections from source data using bge-m3 embeddings.
 
 Run after `ollama pull bge-m3` to re-embed all soc_evidence and
-feedback_verdicts collections with the new bge-m3 embedding model.
+feedback_verdicts collections with the configured embedding model.
 
-WARNING: This script deletes and re-embeds ChromaDB collections.
+WARNING: This script deletes and re-embeds vector collections.
 Back up data before running. In --dry-run mode, only collection
 counts are logged; no data is modified.
 
@@ -14,11 +14,9 @@ MANUAL PREREQUISITE before full run:
     # Smoke-test: curl http://127.0.0.1:11434/api/embeddings \
     #   -d '{"model":"bge-m3","prompt":"test"}' | python -m json.tool
 
-ChromaDB target: configured via CHROMA_URL in .env (default http://192.168.1.22:8200)
-
 Usage:
-    uv run python scripts/rebuild_chroma.py --dry-run   # inspect counts only
-    uv run python scripts/rebuild_chroma.py             # delete + re-embed
+    uv run python scripts/rebuild_vectors.py --dry-run   # inspect counts only
+    uv run python scripts/rebuild_vectors.py             # delete + re-embed
 """
 from __future__ import annotations
 
@@ -39,8 +37,8 @@ if str(_PROJECT_ROOT) not in sys.path:
 from backend.core.config import settings  # noqa: E402
 from backend.core.logging import get_logger  # noqa: E402
 from backend.services.ollama_client import OllamaClient  # noqa: E402
-from backend.stores.chroma_store import ChromaStore  # noqa: E402
 from backend.stores.duckdb_store import DuckDBStore  # noqa: E402
+from backend.stores.vector_store import DuckDBVectorStore  # noqa: E402
 
 log = get_logger(__name__)
 
@@ -48,22 +46,18 @@ BATCH_SIZE = 100
 COLLECTIONS = ["soc_evidence", "feedback_verdicts"]
 
 
-def _get_chroma_store() -> ChromaStore:
-    return ChromaStore(
-        data_dir=settings.DATA_DIR,
-        chroma_url=settings.CHROMA_URL,
-        chroma_token=settings.CHROMA_TOKEN,
-    )
+def _get_vector_store() -> DuckDBVectorStore:
+    return DuckDBVectorStore(data_dir=settings.DATA_DIR)
 
 
 async def _rebuild_soc_evidence(
-    chroma: ChromaStore,
+    vectors: DuckDBVectorStore,
     duckdb: DuckDBStore,
     ollama: OllamaClient,
     dry_run: bool,
 ) -> int:
     """Rebuild the soc_evidence collection from normalized_events."""
-    count = await asyncio.to_thread(chroma.count, "soc_evidence")
+    count = await vectors.count_async("soc_evidence")
     log.info("soc_evidence current count", count=count)
 
     if dry_run:
@@ -72,10 +66,15 @@ async def _rebuild_soc_evidence(
 
     # Delete existing collection
     try:
-        await asyncio.to_thread(chroma.delete_collection, "soc_evidence", _admin_override=True)
+        await vectors.delete_collection_async("soc_evidence", _admin_override=True)
         log.info("Deleted collection", collection="soc_evidence")
     except Exception as exc:
         log.warning("Collection did not exist — creating fresh", collection="soc_evidence", error=str(exc))
+
+    await vectors.get_or_create_collection_async(
+        "soc_evidence",
+        metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "distance_metric": "cosine"},
+    )
 
     # Fetch events from DuckDB
     sql = "SELECT event_id, raw_event FROM normalized_events LIMIT 10000"
@@ -107,14 +106,14 @@ async def _rebuild_soc_evidence(
             valid = [(i, t, e) for i, t, e in zip(ids, texts, embeddings) if e]
             if not valid:
                 continue
-            ids, texts, embeddings = zip(*valid)
-            chroma.add_documents(
+            ids_v, texts_v, embeddings_v = zip(*valid)
+            await vectors.add_documents_async(
                 collection_name="soc_evidence",
-                ids=list(ids),
-                documents=list(texts),
-                embeddings=list(embeddings),
+                ids=list(ids_v),
+                documents=list(texts_v),
+                embeddings=list(embeddings_v),
             )
-            total_added += len(ids)
+            total_added += len(ids_v)
             log.info(
                 "Progress",
                 collection="soc_evidence",
@@ -128,12 +127,12 @@ async def _rebuild_soc_evidence(
 
 
 async def _rebuild_feedback_verdicts(
-    chroma: ChromaStore,
+    vectors: DuckDBVectorStore,
     ollama: OllamaClient,
     dry_run: bool,
 ) -> int:
     """Rebuild the feedback_verdicts collection from SQLite feedback table."""
-    count = await asyncio.to_thread(chroma.count, "feedback_verdicts")
+    count = await vectors.count_async("feedback_verdicts")
     log.info("feedback_verdicts current count", count=count)
 
     if dry_run:
@@ -142,10 +141,15 @@ async def _rebuild_feedback_verdicts(
 
     # Delete existing collection
     try:
-        await asyncio.to_thread(chroma.delete_collection, "feedback_verdicts", _admin_override=True)
+        await vectors.delete_collection_async("feedback_verdicts", _admin_override=True)
         log.info("Deleted collection", collection="feedback_verdicts")
     except Exception as exc:
         log.warning("Collection did not exist — creating fresh", collection="feedback_verdicts", error=str(exc))
+
+    await vectors.get_or_create_collection_async(
+        "feedback_verdicts",
+        metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "distance_metric": "cosine"},
+    )
 
     # Fetch feedback from SQLite
     sqlite_path = Path(settings.DATA_DIR) / "soc_brain.sqlite3"
@@ -188,14 +192,14 @@ async def _rebuild_feedback_verdicts(
             valid = [(i, t, e) for i, t, e in zip(ids, texts, embeddings) if e]
             if not valid:
                 continue
-            ids, texts, embeddings = zip(*valid)
-            chroma.add_documents(
+            ids_v, texts_v, embeddings_v = zip(*valid)
+            await vectors.add_documents_async(
                 collection_name="feedback_verdicts",
-                ids=list(ids),
-                documents=list(texts),
-                embeddings=list(embeddings),
+                ids=list(ids_v),
+                documents=list(texts_v),
+                embeddings=list(embeddings_v),
             )
-            total_added += len(ids)
+            total_added += len(ids_v)
             log.info("Progress", collection="feedback_verdicts", added=total_added, total=len(rows))
         except Exception as exc:
             log.error("Batch embed failed", batch_start=batch_start, error=str(exc))
@@ -206,7 +210,7 @@ async def _rebuild_feedback_verdicts(
 async def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Rebuild ChromaDB collections using bge-m3 embeddings.\n"
+            "Rebuild embedded DuckDB vector collections using configured embeddings.\n"
             "PREREQUISITE: ollama pull bge-m3 must be run first."
         )
     )
@@ -218,9 +222,9 @@ async def main() -> None:
     args = parser.parse_args()
 
     mode = "DRY RUN" if args.dry_run else "FULL REBUILD"
-    log.info("rebuild_chroma starting", mode=mode, embed_model=settings.OLLAMA_EMBED_MODEL)
+    log.info("rebuild_vectors starting", mode=mode, embed_model=settings.OLLAMA_EMBED_MODEL)
 
-    chroma = _get_chroma_store()
+    vectors = _get_vector_store()
     ollama = OllamaClient(base_url=settings.OLLAMA_HOST, embed_model=settings.OLLAMA_EMBED_MODEL)
 
     # Initialize DuckDB for event fetching (full run only)
@@ -232,8 +236,15 @@ async def main() -> None:
         await duckdb.initialise_schema()
 
     try:
-        evidence_count = await _rebuild_soc_evidence(chroma, duckdb, ollama, args.dry_run)
-        feedback_count = await _rebuild_feedback_verdicts(chroma, ollama, args.dry_run)
+        evidence_count = await _rebuild_soc_evidence(vectors, duckdb, ollama, args.dry_run)
+        feedback_count = await _rebuild_feedback_verdicts(vectors, ollama, args.dry_run)
+
+        if not args.dry_run:
+            final_evidence = await vectors.count_async("soc_evidence")
+            final_feedback = await vectors.count_async("feedback_verdicts")
+        else:
+            final_evidence = evidence_count
+            final_feedback = feedback_count
     finally:
         if worker_task is not None:
             worker_task.cancel()
@@ -241,18 +252,14 @@ async def main() -> None:
                 await worker_task
             except asyncio.CancelledError:
                 pass
-
-    # Final counts
-    if not args.dry_run:
-        final_evidence = await asyncio.to_thread(chroma.count, "soc_evidence")
-        final_feedback = await asyncio.to_thread(chroma.count, "feedback_verdicts")
-    else:
-        final_evidence = evidence_count
-        final_feedback = feedback_count
+        if duckdb is not None:
+            await duckdb.close()
+        vectors.close()
+        await ollama.close()
 
     print(f"\nRebuild complete: soc_evidence={final_evidence} records, feedback_verdicts={final_feedback} records")
     log.info(
-        "rebuild_chroma complete",
+        "rebuild_vectors complete",
         soc_evidence=final_evidence,
         feedback_verdicts=final_feedback,
         mode=mode,

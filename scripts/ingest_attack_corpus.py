@@ -1,5 +1,5 @@
 """
-ingest_attack_corpus.py — MITRE ATT&CK STIX corpus ingest into Chroma.
+ingest_attack_corpus.py — MITRE ATT&CK STIX corpus ingest into embedded vector store.
 
 Fetches the official MITRE ATT&CK Enterprise STIX 2.1 bundle, parses every
 technique and sub-technique, builds rich natural-language documents from:
@@ -10,7 +10,7 @@ technique and sub-technique, builds rich natural-language documents from:
   - Detection guidance
 
 Embeds via the project's Ollama embed model and upserts into a dedicated
-``attack_techniques`` Chroma collection.  Existing vectors are overwritten
+``attack_techniques`` vector collection.  Existing vectors are overwritten
 on re-run (idempotent upsert).
 
 Usage:
@@ -219,104 +219,97 @@ async def embed_and_upsert(
     *,
     dry_run: bool = False,
 ) -> None:
-    """Embed technique documents and upsert into Chroma attack_techniques collection."""
+    """Embed technique documents and upsert into the attack_techniques vector collection."""
     # Late import so --dry-run doesn't need the full stack running
     from backend.core.config import settings
     from backend.services.ollama_client import OllamaClient
-    from backend.stores.chroma_store import ChromaStore
+    from backend.stores.vector_store import DuckDBVectorStore
 
-    chroma = ChromaStore(
-        data_dir=settings.DATA_DIR,
-        chroma_url=settings.CHROMA_URL,
-        chroma_token=settings.CHROMA_TOKEN,
-    )
+    vectors_store = DuckDBVectorStore(data_dir=settings.DATA_DIR)
 
-    # Ensure collection exists with cosine similarity space
-    await chroma.get_or_create_collection_async(
-        _COLLECTION,
-        metadata={
-            "embed_model": settings.OLLAMA_EMBED_MODEL,
-            "hnsw:space": "cosine",
-            "source": "mitre-attack-enterprise",
-            "description": "MITRE ATT&CK Enterprise techniques for RAG context",
-        },
-    )
-    print(f"[+] Chroma collection '{_COLLECTION}' ready")
-
-    total = len(techniques)
-    embedded = 0
-    failed = 0
-
-    async with OllamaClient(
-        base_url=settings.OLLAMA_HOST,
-        model=settings.OLLAMA_MODEL,
-        embed_model=settings.OLLAMA_EMBED_MODEL,
-    ) as ollama:
-        # Process in batches
-        for batch_start in range(0, total, _EMBED_BATCH):
-            batch = techniques[batch_start : batch_start + _EMBED_BATCH]
-            batch_texts = [t["document"] for t in batch]
-
-            batch_num = batch_start // _EMBED_BATCH + 1
-            batch_total = (total + _EMBED_BATCH - 1) // _EMBED_BATCH
-            print(
-                f"  Batch {batch_num}/{batch_total} "
-                f"({batch[0]['tid']}-{batch[-1]['tid']}) ...",
-                end="",
-                flush=True,
-            )
-
-            vectors = await ollama.embed_batch(batch_texts)
-
-            # Filter out any failed embeddings (empty vector)
-            ids, docs, metas, vecs = [], [], [], []
-            for tech, vec in zip(batch, vectors):
-                if not vec:
-                    failed += 1
-                    continue
-                ids.append(tech["tid"])           # use T-number as stable Chroma ID
-                docs.append(tech["document"])
-                metas.append(
-                    {
-                        "tid": tech["tid"],
-                        "name": tech["name"],
-                        "tactics": ", ".join(tech["tactics"]),
-                        "platforms": ", ".join(tech["platforms"]),
-                        "is_subtechnique": str(tech["is_subtechnique"]),
-                        "source": "mitre-attack",
-                    }
-                )
-                vecs.append(vec)
-
-            if ids and not dry_run:
-                await chroma.add_documents_async(
-                    collection_name=_COLLECTION,
-                    ids=ids,
-                    documents=docs,
-                    embeddings=vecs,
-                    metadatas=metas,
-                )
-
-            embedded += len(ids)
-            print(f" ok ({len(ids)} upserted)")
-
-    print()
-    print(f"[+] Done — {embedded}/{total} techniques embedded", end="")
-    if failed:
-        print(f", {failed} failed (empty embedding — check Ollama)", end="")
-    if dry_run:
-        print(" [DRY RUN — nothing written to Chroma]", end="")
-    print()
-
-    if not dry_run:
-        # Verify count
-        chroma2 = ChromaStore(
-            data_dir=settings.DATA_DIR,
-            chroma_url=settings.CHROMA_URL,
-            chroma_token=settings.CHROMA_TOKEN,
+    try:
+        # Ensure collection exists with cosine similarity metric
+        await vectors_store.get_or_create_collection_async(
+            _COLLECTION,
+            metadata={
+                "embed_model": settings.OLLAMA_EMBED_MODEL,
+                "distance_metric": "cosine",
+                "source": "mitre-attack-enterprise",
+                "description": "MITRE ATT&CK Enterprise techniques for RAG context",
+            },
         )
-        count = await chroma2.count_async(_COLLECTION)
-        print(f"[+] Chroma '{_COLLECTION}' collection now has {count} documents")
+        print(f"[+] Vector collection '{_COLLECTION}' ready")
+
+        total = len(techniques)
+        embedded = 0
+        failed = 0
+
+        async with OllamaClient(
+            base_url=settings.OLLAMA_HOST,
+            model=settings.OLLAMA_MODEL,
+            embed_model=settings.OLLAMA_EMBED_MODEL,
+        ) as ollama:
+            # Process in batches
+            for batch_start in range(0, total, _EMBED_BATCH):
+                batch = techniques[batch_start : batch_start + _EMBED_BATCH]
+                batch_texts = [t["document"] for t in batch]
+
+                batch_num = batch_start // _EMBED_BATCH + 1
+                batch_total = (total + _EMBED_BATCH - 1) // _EMBED_BATCH
+                print(
+                    f"  Batch {batch_num}/{batch_total} "
+                    f"({batch[0]['tid']}-{batch[-1]['tid']}) ...",
+                    end="",
+                    flush=True,
+                )
+
+                vectors = await ollama.embed_batch(batch_texts)
+
+                # Filter out any failed embeddings (empty vector)
+                ids, docs, metas, vecs = [], [], [], []
+                for tech, vec in zip(batch, vectors):
+                    if not vec:
+                        failed += 1
+                        continue
+                    ids.append(tech["tid"])           # use T-number as stable document ID
+                    docs.append(tech["document"])
+                    metas.append(
+                        {
+                            "tid": tech["tid"],
+                            "name": tech["name"],
+                            "tactics": ", ".join(tech["tactics"]),
+                            "platforms": ", ".join(tech["platforms"]),
+                            "is_subtechnique": str(tech["is_subtechnique"]),
+                            "source": "mitre-attack",
+                        }
+                    )
+                    vecs.append(vec)
+
+                if ids and not dry_run:
+                    await vectors_store.add_documents_async(
+                        collection_name=_COLLECTION,
+                        ids=ids,
+                        documents=docs,
+                        embeddings=vecs,
+                        metadatas=metas,
+                    )
+
+                embedded += len(ids)
+                print(f" ok ({len(ids)} upserted)")
+
+        print()
+        print(f"[+] Done — {embedded}/{total} techniques embedded", end="")
+        if failed:
+            print(f", {failed} failed (empty embedding — check Ollama)", end="")
+        if dry_run:
+            print(" [DRY RUN — nothing written to vector store]", end="")
+        print()
+
+        if not dry_run:
+            count = await vectors_store.count_async(_COLLECTION)
+            print(f"[+] Vector '{_COLLECTION}' collection now has {count} documents")
+    finally:
+        vectors_store.close()
 
 
 # ---------------------------------------------------------------------------
@@ -325,7 +318,7 @@ async def embed_and_upsert(
 
 async def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Ingest MITRE ATT&CK STIX corpus into Chroma for RAG context"
+        description="Ingest MITRE ATT&CK STIX corpus into embedded vector store for RAG context"
     )
     parser.add_argument(
         "--local",
@@ -335,7 +328,7 @@ async def main() -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Parse and print stats without embedding or writing to Chroma",
+        help="Parse and print stats without embedding or writing to vector store",
     )
     parser.add_argument(
         "--url",
@@ -365,7 +358,7 @@ async def main() -> None:
         print(f"    {tac:<35} {count:>4} techniques")
 
     if args.dry_run:
-        print("\n[DRY RUN] Skipping embed and Chroma upsert.")
+        print("\n[DRY RUN] Skipping embed and vector store upsert.")
         print(f"\nSample document for {techniques[0]['tid']}:")
         print("-" * 60)
         print(techniques[0]["document"][:800])

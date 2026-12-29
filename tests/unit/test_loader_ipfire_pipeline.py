@@ -54,13 +54,13 @@ def _make_stores(tmp_path: Path):
     duckdb.fetch_all = AsyncMock(return_value=[])   # no duplicates
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    # Chroma mock — embed_batch returns empty embeddings (non-fatal path)
-    chroma = MagicMock()
+    # Vector store mock — embed_batch returns empty embeddings (non-fatal path)
+    vectors = MagicMock()
 
     stores = MagicMock()
     stores.sqlite = sqlite
     stores.duckdb = duckdb
-    stores.chroma = chroma
+    stores.vectors = vectors
     return stores, sqlite
 
 

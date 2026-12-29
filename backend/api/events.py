@@ -160,7 +160,7 @@ async def search_events(
               domain, url, attack_technique, attack_tactic, raw_event.
 
     For production-scale deployments consider DuckDB's full-text search
-    extension (fts) or pushing to Chroma vector search.
+    extension (fts) or pushing to embedded vector search.
     """
     stores = request.app.state.stores
 

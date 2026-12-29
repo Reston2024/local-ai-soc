@@ -64,7 +64,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Startup order:
     1. Load settings + validate single-worker constraint
     2. Create data directory
-    3. init_stores  — DuckDB, Chroma, SQLite, OllamaClient, all service stores
+    3. init_stores  — DuckDB, Vectors, SQLite, OllamaClient, all service stores
     4. init_workers — APScheduler cron jobs + background loops
     5. init_collectors — osquery, firewall, Malcolm, WinEvent tasks
     6. Yield (application is now serving)
@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     1. Cancel all collector tasks
     2. Stop APScheduler instances
     3. Cancel DuckDB write worker
-    4. Close DuckDB / SQLite / OllamaClient
+    4. Close DuckDB / Vectors / SQLite / OllamaClient
     """
     # DuckDB single-writer safety: fail fast if running with multiple workers.
     _worker_count = int(os.environ.get("WEB_CONCURRENCY", "1"))
@@ -155,6 +155,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             pass
 
     await stores.duckdb.close()
+    stores.vectors.close()
     stores.sqlite.close()
     await app.state.ollama.close()
 

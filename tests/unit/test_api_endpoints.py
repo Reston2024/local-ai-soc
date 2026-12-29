@@ -5,7 +5,7 @@ Covers:
 - backend/api/detect.py
 - backend/api/events.py
 - backend/api/graph.py (basic)
-- backend/stores/chroma_store.py (basic)
+- backend/stores/vector_store.py (basic)
 """
 import asyncio
 import uuid
@@ -29,10 +29,10 @@ def _make_mock_stores(sqlite_store=None):
     duckdb.fetch_df = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    # Mock Chroma
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value=[])
-    chroma.add_documents_async = AsyncMock(return_value=None)
+    # Mock Vector store
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value=[])
+    vectors.add_documents_async = AsyncMock(return_value=None)
 
     # SQLite can be real or mocked
     if sqlite_store is None:
@@ -44,7 +44,7 @@ def _make_mock_stores(sqlite_store=None):
     else:
         sqlite = sqlite_store
 
-    return Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    return Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
 
 def _build_app(tmp_path=None, stores=None):
@@ -229,10 +229,10 @@ class TestEventsEndpoint:
 
         loop.run_until_complete(_setup())
 
-        chroma = MagicMock()
-        chroma.query_async = AsyncMock(return_value=[])
+        vectors = MagicMock()
+        vectors.query_async = AsyncMock(return_value=[])
         sqlite = MagicMock()
-        stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+        stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
         app = create_app()
         app.state.stores = stores
@@ -320,33 +320,24 @@ class TestEventsEndpoint:
 
 
 # ---------------------------------------------------------------------------
-# ChromaStore unit tests (no HTTP, just store API)
+# DuckDBVectorStore smoke tests (no HTTP, just store API)
 # ---------------------------------------------------------------------------
 
-class TestChromaStore:
-    def test_chroma_store_init(self, tmp_path):
-        """ChromaStore can be instantiated with a temp data dir."""
+class TestVectorStoreSmoke:
+    def test_vector_store_init(self, tmp_path):
+        """DuckDBVectorStore can be instantiated with a temp data dir."""
+        from backend.stores.vector_store import DuckDBVectorStore
+        store = DuckDBVectorStore(str(tmp_path / "vectors"))
         try:
-            from backend.stores.chroma_store import ChromaStore
-            store = ChromaStore(str(tmp_path / "chroma"))
             assert store is not None
-        except Exception as exc:
-            # Chroma may require additional setup — skip if unavailable
-            pytest.skip(f"ChromaStore unavailable: {exc}")
+            assert store.mode == "embedded_duckdb"
+            assert isinstance(store.list_collections(), list)
+        finally:
+            store.close()
 
-    def test_chroma_store_health_check(self, tmp_path):
-        """ChromaStore.health_check() returns a dict."""
-        try:
-            from backend.stores.chroma_store import ChromaStore
-            store = ChromaStore(str(tmp_path / "chroma"))
-            health = store.health_check()
-            assert isinstance(health, dict)
-        except Exception as exc:
-            pytest.skip(f"ChromaStore unavailable: {exc}")
-
-    def test_chroma_default_collection_constant(self):
+    def test_vector_default_collection_constant(self):
         """DEFAULT_COLLECTION is a non-empty string."""
-        from backend.stores.chroma_store import DEFAULT_COLLECTION
+        from backend.stores.vector_store import DEFAULT_COLLECTION
         assert isinstance(DEFAULT_COLLECTION, str)
         assert len(DEFAULT_COLLECTION) > 0
 

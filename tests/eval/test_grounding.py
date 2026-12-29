@@ -19,36 +19,36 @@ _AUTH_HEADERS = {"Authorization": f"Bearer {_AUTH_TOKEN}"}
 # ---------------------------------------------------------------------------
 
 @contextmanager
-def _build_client(chroma_ids: list[str] | None = None):
-    """Build a TestClient with mocked ollama and chroma stores, auth patched."""
+def _build_client(vector_ids: list[str] | None = None):
+    """Build a TestClient with mocked ollama and vector stores, auth patched."""
     from fastapi.testclient import TestClient
 
     from backend.core.deps import Stores
     from backend.main import create_app
 
-    if chroma_ids is None:
-        chroma_ids = ["evt-001", "evt-002"]
+    if vector_ids is None:
+        vector_ids = ["evt-001", "evt-002"]
 
-    chroma_docs = [f"event doc {i}" for i in range(len(chroma_ids))]
+    vector_docs = [f"event doc {i}" for i in range(len(vector_ids))]
 
     duckdb = MagicMock()
     duckdb.fetch_all = AsyncMock(return_value=[])
     duckdb.fetch_df = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value={
-        "ids": [chroma_ids],
-        "distances": [[0.1] * len(chroma_ids)],
-        "documents": [chroma_docs],
-        "metadatas": [[{}] * len(chroma_ids)],
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value={
+        "ids": [vector_ids],
+        "distances": [[0.1] * len(vector_ids)],
+        "documents": [vector_docs],
+        "metadatas": [[{}] * len(vector_ids)],
     })
 
     sqlite = MagicMock()
     sqlite.get_operator_by_prefix = MagicMock(return_value=None)
     sqlite.record_llm_provenance = MagicMock(return_value=None)
 
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
     _audit_id = str(uuid.uuid4())
 
@@ -93,7 +93,7 @@ def _build_client(chroma_ids: list[str] | None = None):
 
 def test_grounding_event_ids_in_response():
     """audit_id and grounding_event_ids appear in /ask JSON response."""
-    with _build_client(chroma_ids=["evt-001", "evt-002"]) as (client, audit_id):
+    with _build_client(vector_ids=["evt-001", "evt-002"]) as (client, audit_id):
         resp = client.post(
             "/api/query/ask",
             json={"question": "What happened?"},
@@ -111,7 +111,7 @@ def test_grounding_event_ids_in_response():
 
 def test_ungrounded_response():
     """is_grounded=False when context_event_ids is empty."""
-    with _build_client(chroma_ids=[]) as (client, _):
+    with _build_client(vector_ids=[]) as (client, _):
         resp = client.post(
             "/api/query/ask",
             json={"question": "Empty context?"},

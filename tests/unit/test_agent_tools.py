@@ -98,8 +98,32 @@ class TestSearchSimilarIncidentsTool:
     @_skip
     def test_returns_string(self):
         """SearchSimilarIncidentsTool.forward() returns similar incidents string."""
-        import tempfile, os
+        import tempfile
+
+        from backend.stores.vector_store import DuckDBVectorStore
+
         with tempfile.TemporaryDirectory() as tmp:
-            tool = SearchSimilarIncidentsTool(chroma_path=os.path.join(tmp, "chroma"))
-            result = tool.forward(detection_id="det-001", narrative="suspicious process")
-            assert isinstance(result, str)
+            store = DuckDBVectorStore(tmp)
+            try:
+                tool = SearchSimilarIncidentsTool(vector_store=store)
+                result = tool.forward(detection_id="det-001", narrative="suspicious process")
+                assert isinstance(result, str)
+                assert "No confirmed incidents" in result
+
+                store.add_documents(
+                    collection_name="feedback_verdicts",
+                    ids=["det-000"],
+                    documents=["suspicious powershell execution"],
+                    embeddings=[[1.0, 0.0, 0.0]],
+                    metadatas=[{"verdict": "TP"}],
+                )
+                tool_with_embed = SearchSimilarIncidentsTool(
+                    vector_store=store,
+                    embed_fn=lambda _text: [1.0, 0.0, 0.0],
+                )
+                populated = tool_with_embed.forward(
+                    detection_id="det-001", narrative="suspicious powershell"
+                )
+                assert "[TP]" in populated
+            finally:
+                store.close()

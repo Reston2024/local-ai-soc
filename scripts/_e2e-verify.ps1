@@ -19,9 +19,9 @@ try {
 # 2. Health components
 try {
     $r = Invoke-RestMethod "$base/health" -TimeoutSec 5
-    $missing = @('duckdb','chroma','sqlite') | Where-Object { -not $r.components.$_ }
+    $missing = @('duckdb','vectors','sqlite') | Where-Object { -not $r.components.$_ }
     if ($missing) { fail "Health components" "Missing: $($missing -join ',')" }
-    else { ok "Health components (duckdb+chroma+sqlite)" }
+    else { ok "Health components (duckdb+vectors+sqlite)" }
 } catch { fail "Health components" $_.Exception.Message }
 
 # 3. OpenAPI

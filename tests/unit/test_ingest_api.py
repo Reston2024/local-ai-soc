@@ -1,6 +1,6 @@
 """Unit tests for backend/api/ingest.py via TestClient.
 
-Uses a real SQLiteStore, mocked DuckDB, mocked Chroma, mocked Ollama.
+Uses a real SQLiteStore, mocked DuckDB, mocked vector store, mocked Ollama.
 """
 import io
 from unittest.mock import AsyncMock, MagicMock
@@ -25,14 +25,14 @@ def _build_app(tmp_path):
     duckdb.fetch_df = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value={
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value={
         "ids": [[]], "distances": [[]], "documents": [[]], "metadatas": [[]]
     })
-    chroma.add_documents_async = AsyncMock(return_value=None)
+    vectors.add_documents_async = AsyncMock(return_value=None)
 
     sqlite = SQLiteStore(str(tmp_path))
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
     app = create_app()
     app.state.stores = stores

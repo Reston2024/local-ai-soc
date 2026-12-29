@@ -1,7 +1,7 @@
 """
 Health check endpoint.
 
-GET /health — returns component status for Ollama, DuckDB, Chroma, SQLite.
+GET /health — returns component status for Ollama, DuckDB, Vectors, SQLite.
 
 Auth model:
 - GET /health/ping    — unauthenticated liveness probe (Caddy health_uri).
@@ -17,7 +17,7 @@ Response schema:
   "components": {
     "ollama":  {"status": "ok"|"error", "detail": "..."},
     "duckdb":  {"status": "ok"|"error", "detail": "..."},
-    "chroma":  {"status": "ok"|"error", "detail": "..."},
+    "vectors": {"status": "ok"|"error", "detail": "..."},
     "sqlite":  {"status": "ok"|"error", "detail": "..."}
   },
   "timestamp": "<ISO-8601>"
@@ -150,14 +150,14 @@ async def _check_duckdb(request: Request) -> dict[str, Any]:
         return {"status": "error", "detail": "component unavailable"}
 
 
-async def _check_chroma(request: Request) -> dict[str, Any]:
-    """Verify Chroma by listing collections."""
+async def _check_vectors(request: Request) -> dict[str, Any]:
+    """Verify embedded DuckDB vector store by listing collections."""
     try:
         stores = request.app.state.stores
-        collections = await stores.chroma.list_collections_async()
-        return {"status": "ok", "collections": collections, "mode": stores.chroma.mode}
+        collections = await stores.vectors.list_collections_async()
+        return {"status": "ok", "collections": collections, "mode": stores.vectors.mode}
     except Exception as exc:
-        log.error("Health check failed for chroma: %s", str(exc))
+        log.error("Health check failed for vectors: %s", str(exc))
         return {"status": "error", "detail": "component unavailable"}
 
 
@@ -368,13 +368,13 @@ async def health(
     - unhealthy: core storage components (DuckDB, SQLite) failed
     """
     (
-        ollama_result, duckdb_result, chroma_result, sqlite_result,
+        ollama_result, duckdb_result, vectors_result, sqlite_result,
         hayabusa_result, chainsaw_result, misp_result, spiderfoot_result,
         thehive_result, reranker_result,
     ) = await asyncio.gather(
         _check_ollama(request),
         _check_duckdb(request),
-        _check_chroma(request),
+        _check_vectors(request),
         _check_sqlite(request),
         _check_hayabusa(request),
         _check_chainsaw(request),
@@ -388,7 +388,7 @@ async def health(
     components = {
         "ollama": ollama_result,
         "duckdb": duckdb_result,
-        "chroma": chroma_result,
+        "vectors": vectors_result,
         "sqlite": sqlite_result,
         "hayabusa": hayabusa_result,
         "chainsaw": chainsaw_result,
@@ -400,14 +400,14 @@ async def health(
 
     # Determine overall status:
     # - DuckDB and SQLite are critical storage layers
-    # - Chroma failure is degraded (RAG unavailable but events still work)
+    # - Vector store failure is degraded (RAG unavailable but events still work)
     # - Ollama failure is degraded (AI features unavailable)
     core_ok = (
         duckdb_result["status"] == "ok"
         and sqlite_result["status"] == "ok"
     )
     # Optional components: spiderfoot (on-demand OSINT), hayabusa/chainsaw (warning = binary present but no detections)
-    # These don't drive overall degraded status — only core storage + Ollama/Chroma matter.
+    # These don't drive overall degraded status — only core storage + Ollama/Vectors matter.
     optional_keys = {"spiderfoot", "hayabusa", "chainsaw", "thehive", "reranker"}
     all_ok = core_ok and all(
         v["status"] in ("ok", "warning") for k, v in components.items() if k not in optional_keys
@@ -428,7 +428,7 @@ async def health(
         overall=overall,
         ollama=ollama_result["status"],
         duckdb=duckdb_result["status"],
-        chroma=chroma_result["status"],
+        vectors=vectors_result["status"],
         sqlite=sqlite_result["status"],
     )
 

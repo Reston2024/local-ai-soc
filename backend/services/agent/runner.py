@@ -106,7 +106,7 @@ def build_agent(stores) -> ToolCallingAgent:
     Args:
         stores: Stores container from app.state.stores. Must have:
                 stores.duckdb._db_path, stores.sqlite._db_path,
-                stores.chroma._data_dir or stores.chroma.persist_dir
+                stores.vectors (DuckDBVectorStore).
 
     Returns:
         Configured ToolCallingAgent with 6 investigation tools, max_steps=10.
@@ -114,12 +114,7 @@ def build_agent(stores) -> ToolCallingAgent:
     """
     db_path = stores.duckdb._db_path
     sqlite_path = stores.sqlite._db_path
-    # ChromaStore may expose _data_dir or persist_dir depending on init path
-    chroma_path = getattr(stores.chroma, "_data_dir", None) or getattr(
-        stores.chroma, "persist_dir", str(settings.DATA_DIR) + "/chroma"
-    )
-    if hasattr(chroma_path, "__str__"):
-        chroma_path = str(chroma_path)
+    vector_store = getattr(stores, "vectors", None)
 
     model = LiteLLMModel(
         model_id="ollama_chat/qwen3:14b",
@@ -135,7 +130,7 @@ def build_agent(stores) -> ToolCallingAgent:
         EnrichIpTool(sqlite_path=sqlite_path),
         SearchSigmaMatchesTool(sqlite_path=sqlite_path),
         GetGraphNeighborsTool(sqlite_path=sqlite_path),
-        SearchSimilarIncidentsTool(chroma_path=chroma_path),
+        SearchSimilarIncidentsTool(vector_store=vector_store),
     ]
 
     # Load smolagents default templates, then override only system_prompt.

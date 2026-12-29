@@ -4,7 +4,7 @@ Verifies the module-level _ingest_counters in backend.api.ingest are
 incremented correctly by the ingest endpoints, and that perf.py exposes
 them through _soc_brain_metrics().
 
-All DuckDB/Chroma/Ollama I/O is mocked — no real I/O.
+All DuckDB/vector/Ollama I/O is mocked — no real I/O.
 """
 from __future__ import annotations
 
@@ -30,14 +30,14 @@ def _build_app(tmp_path):
     duckdb.fetch_df = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value={
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value={
         "ids": [[]], "distances": [[]], "documents": [[]], "metadatas": [[]]
     })
-    chroma.add_documents_async = AsyncMock(return_value=None)
+    vectors.add_documents_async = AsyncMock(return_value=None)
 
     sqlite = SQLiteStore(str(tmp_path))
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
     app = create_app()
     app.state.stores = stores
