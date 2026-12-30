@@ -1,85 +1,28 @@
 # DEPRECATION.md — AI-SOC-Brain
 
 This file tracks deprecated API paths, configuration options, and behaviours
-that are scheduled for removal. All entries include a removal date and a
-migration path.
+scheduled for removal, along with historical removals and migration paths.
+
+**Last Updated:** 2026-12-29 (`v1.3.0`)
 
 ---
 
 ## Active Deprecations
 
-### 1. Legacy admin auth path (`AUTH_TOKEN` direct match)
-
-| Field | Value |
-|-------|-------|
-| **Location** | `backend/core/auth.py` — `verify_token()`, legacy fallback block |
-| **Config** | `AUTH_TOKEN` env var used directly as a shared secret |
-| **Removal date** | **2026-07-01** |
-| **Tracking** | S-02 |
-
-**What it is:**
-The `verify_token()` dependency falls back to an `hmac.compare_digest` check
-against `AUTH_TOKEN` when no named operator record matches the token prefix.
-A successful match returns `OperatorContext(operator_id='legacy-admin')` with
-full admin role. TOTP enforcement is optional (conditioned on `LEGACY_TOTP_SECRET`).
-
-**Why it is deprecated:**
-The per-operator table (Phase 19) provides bcrypt-hashed, prefix-indexed API
-keys with per-operator role assignment and audit trails. The raw `AUTH_TOKEN`
-fallback bypasses all of that. It exists only to avoid breaking existing local
-`.env` setups that pre-date Phase 19.
-
-**Migration:**
-1. Create a named operator via `POST /api/operators` (admin role).
-2. Store the returned API key in your client configuration.
-3. Remove `AUTH_TOKEN` from `.env` (or set it to a random value — it will
-   no longer be used for authentication once all clients migrate).
-4. Optionally remove `LEGACY_TOTP_SECRET` from `.env`.
+*None currently scheduled.* All 2026-07-01 deprecations were completed and removed in `v1.3.0` (2026-12-29).
 
 ---
 
-### 2. Legacy ingest upload endpoint (`POST /api/ingest/upload`)
+## Removed (Historical)
 
-| Field | Value |
-|-------|-------|
-| **Location** | `backend/api/ingest.py` — `upload_file_legacy()` |
-| **Endpoint** | `POST /api/ingest/upload` |
-| **Removal date** | **2026-07-01** |
-
-**What it is:**
-A thin wrapper around `POST /api/ingest/file` preserved for clients that
-targeted the old `/ingest/upload` path before Phase 28 renamed it.
-
-**Migration:**
-Switch all callers to `POST /api/ingest/file`. The request and response
-shapes are identical.
-
----
-
-### 3. Legacy admin operator bootstrap (`bootstrap_admin_if_empty`)
-
-| Field | Value |
-|-------|-------|
-| **Location** | `backend/stores/sqlite_store.py` — `bootstrap_admin_if_empty()` |
-| **Called from** | `backend/main.py` startup |
-| **Removal date** | **2026-07-01** |
-
-**What it is:**
-At startup, if the `operators` table is empty, a synthetic `admin` operator
-row is seeded using `AUTH_TOKEN` as the raw key. This is a one-time migration
-helper that predates the operator-table auth path.
-
-**Migration:**
-Create at least one operator via `POST /api/operators` before removing
-`AUTH_TOKEN` from `.env`. Once a named operator exists, `bootstrap_admin_if_empty`
-is a no-op and can be removed safely on 2026-07-01.
-
----
-
-## Removed (historical)
-
-| Item | Removed | Notes |
-|------|---------|-------|
+| Item | Removed | Replacement / Migration |
+|------|---------|-------------------------|
+| Legacy admin auth path (`AUTH_TOKEN` direct match, `legacy-admin`, `LEGACY_TOTP_SECRET`) | `v1.3.0` (2026-12-29) | Named operators in SQLite (`bcrypt 5.1.0` + optional RFC 6238 TOTP) via `scripts/bootstrap_operator.py` or `POST /api/operators`; dedicated `SIGNING_SECRET` (`>= 32` chars) for download tokens; loopback-only `DEV_AUTH_BYPASS` for local dev |
+| `?token=` query parameter authentication | `v1.3.0` (2026-12-29) | `Authorization: Bearer <operator-key>` for API calls; short-lived (120s) path-scoped `?dl=<exp>.<hexsig>` tokens minted via `POST /api/auth/download-token` for browser downloads |
+| Legacy ingest upload endpoint (`POST /api/ingest/upload` / `upload_file_legacy()`) | `v1.3.0` (2026-12-29) | `POST /api/ingest/file` (identical request/response contract) |
+| Legacy admin bootstrap (`bootstrap_admin_if_empty()`) | `v1.3.0` (2026-12-29) | Explicit auditable CLI: `uv run python scripts/bootstrap_operator.py --username admin --role admin --totp` |
+| `chromadb` vector store (`backend/stores/chroma_store.py`, `CHROMA_URL`, `CHROMA_TOKEN`, `scripts/rebuild_chroma.py`, `scripts/sync-chroma-corpus.ps1`) | `v1.3.0` (2026-12-29) | Embedded `DuckDBVectorStore` (`backend/stores/vector_store.py`, `data/vectors.duckdb`); run `uv run python scripts/rebuild_vectors.py` to rebuild embeddings |
+| `passlib[bcrypt]` dependency | `v1.3.0` (2026-12-29) | Direct `bcrypt` (`5.1.0`) in `backend/core/operator_utils.py` |
+| `mxbai-embed-large` default embedding model | Phase 54 / `v1.3.0` (2026-12-29) | `bge-m3` via Ollama (`OLLAMA_EMBED_MODEL=bge-m3` default in `config.py` and `config/.env.example`) |
+| `STATE.md`, `smoke-test-v0.10.0.txt`, `infra/docker-compose.yml`, root `DECISION_LOG.md` & `REPRODUCIBILITY_RECEIPT.md` | `v1.3.0` (2026-12-29) | Superseded by `STATUS.md`, `governance/release_state.yaml`, root `docker-compose.yml`, `docs/decision-log.md`, and `docs/reproducibility.md` |
 | `backend/src/` package alias | Phase 11 (2026-03-26) | Replaced by `backend/` direct imports |
-| `STATE.md` | Phase 35 (2026-04-10) | Superseded by `STATUS.md` |
-| `mxbai-embed-large` embedding model | Phase 54 (2026-04-17) | Replaced by `bge-m3` via Ollama |

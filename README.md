@@ -1,368 +1,212 @@
-# AI-SOC-Brain
+<div align="center">
 
-**Local Windows AI Cybersecurity Investigation Platform**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
+  <img alt="AI-SOC-Brain — Local-First Cybersecurity Investigation Platform" src="docs/assets/banner-light.svg" width="880">
+</picture>
 
-A single-analyst, local-first cybersecurity workstation. All inference, detection, graph correlation, and visualization runs locally — no cloud, no telemetry, no external services.
+<p><strong>Single-analyst, local-first AI cybersecurity investigation platform — zero cloud, zero telemetry, end-to-end verified.</strong></p>
 
-**Status:** v1.0 complete (Phases 1–30). v1.1 complete (Phases 31–46). v1.2 active — Phase 53 (Privacy Monitoring) complete. See [`governance/release_state.yaml`](governance/release_state.yaml) for canonical state.
+<p>
+  <a href="https://github.com/Reston2024/local-ai-soc/actions/workflows/ci.yml"><img src="https://github.com/Reston2024/local-ai-soc/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Reston2024/local-ai-soc/actions/workflows/compliance.yml"><img src="https://github.com/Reston2024/local-ai-soc/actions/workflows/compliance.yml/badge.svg" alt="Compliance Gate"></a>
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/DuckDB-2.0%20LTS-FFF000?logo=duckdb&logoColor=black" alt="DuckDB 2.0 LTS">
+  <img src="https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white" alt="Svelte 5">
+  <a href="docs/ZERO_TRUST_ALIGNMENT.md"><img src="https://img.shields.io/badge/NSA%202026%20ZIGs-7%20Pillars-0F766E" alt="NSA 2026 ZIGs"></a>
+</p>
 
----
+<p>
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#security-privacy--nsa-2026-zero-trust">Security &amp; Zero Trust</a> ·
+  <a href="#core-capabilities">Capabilities</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
 
-## Architecture (Two-Box)
-
-```
-  supportTAK-server (Ubuntu, GMKtec N150)          Desktop (Windows 11, RTX 5080)
-  192.168.1.22                                       SOC Brain
-  ┌─────────────────────────────────┐               ┌────────────────────────────────────────────┐
-  │  Malcolm NSM (17 containers)    │               │  Caddy (Docker) — TLS termination           │
-  │  ├─ OpenSearch  7.4 GB RAM      │    syslog /   │  FastAPI backend — port 8000                │
-  │  ├─ Logstash                    │  EVE JSON /   │  ├─ DuckDB (events.duckdb)                  │
-  │  ├─ Filebeat                    │  beats ──────▶│  ├─ ChromaDB (vector embeddings)            │
-  │  ├─ Arkime (sessions)           │               │  ├─ SQLite (graph.sqlite3)                  │
-  │  └─ 13 idle containers *        │               │  └─ Ollama qwen3:14b — GPU 50-80+ tok/s    │
-  └─────────────────────────────────┘               │                                            │
-                                                     │  Svelte 5 Dashboard — https://localhost     │
-  * No SPAN port → pcap-capture, Zeek,              └────────────────────────────────────────────┘
-    Strelka, NetBox, Keycloak idle.
-    Zeek produces 0 logs.
-```
-
-**Ubuntu box is a dumb pipe only.** It collects and indexes raw telemetry. No AI, no inference, no analysis. All intelligence runs on the desktop GPU.
-
-**Malcolm telemetry — honest status (as of 2026-04-09):**
-- IPFire syslog → malcolm_beats_syslog_* → 22M+ docs ✓
-- Suricata EVE alerts → arkime_sessions3-* → 71K docs ✓ (collecting)
-- Suricata EVE TLS / DNS / fileinfo / anomaly → NOT collecting yet (Phase 31 fixes this)
-- Zeek logs → 0 docs — no SPAN port, no packet source
-- 17 Malcolm containers run but most are idle without PCAP feed (~630MB RAM consumed)
+</div>
 
 ---
 
-## Features
-
-| Capability | Status | Details |
-|-----------|--------|---------|
-| **Event Ingestion** | Ready | EVTX, JSON/NDJSON, CSV, osquery parsers |
-| **Sigma Detection** | Ready | pySigma + custom DuckDB backend; MITRE ATT&CK tagging |
-| **Graph Correlation** | Ready | Entity extraction → SQLite graph; Union-Find clustering |
-| **Investigation Engine** | Ready | Timeline, attack chain, causality, case management |
-| **AI Copilot (RAG Q&A)** | Ready — reactive only | RAG over events; SSE streaming; analyst-initiated only. Auto-triage coming in Phase 35. |
-| **Investigation Chat Copilot** | Ready | SSE streaming chat per investigation |
-| **Attack Graph UI** | Ready | Cytoscape.js fCoSE, risk-scored nodes, Dijkstra attack paths |
-| **Svelte 5 Dashboard** | Ready | 11 views; Detections, Events, Graph, Investigation, Query, Ingest, Assets, Reports, Settings, Operators |
-| **SOAR Playbooks** | Ready | 30 built-in IR playbooks (CISA, CERT-SG, AWS, Microsoft DART, GuardSight, community); category + source filtering; analyst-gated step execution; SSE stream; audit trail |
-| **Reporting & Compliance** | Ready | WeasyPrint PDF, MITRE ATT&CK heatmap, D3 KPI trends, NIST CSF 2.0, TheHive ZIP export |
-| **Bearer Token Auth + TOTP** | Ready | Startup validator rejects weak tokens; MFA-gated legacy admin path |
-| **Identity & RBAC** | Ready | Operator table, bcrypt, role-based route guards |
-| **Citation Verification** | Ready | LLM responses verified against retrieved context; `citation_verified` in payload |
-| **Prompt Injection Scrubbing** | Ready | Base64/Unicode NFC normalization + regex scrub; evidence in system turn |
-| **LLM Audit Logging** | Ready | Full prompt text (64KB cap) + SHA-256 hash logged to `llm_calls` table |
-| **TOTP Replay Protection** | Ready | SQLite `system_kv` persistent across restarts; L1 in-process cache |
-| **Security Headers** | Ready | CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy via Caddy |
-| **Meta-Detection Rules** | Ready | Sigma rules monitoring auth burst, LLM token spikes, ChromaDB deletions |
-| **Malcolm NSM Integration** | Partial | Collecting syslog + alerts. EVE expansion in Phase 31. Zeek blocked on managed switch hardware. |
-| **Recommendation Workflow** | Ready | AI artifact store; approve/dispatch pipeline; JSON schema validation; dispatch log |
-| **Evidence Provenance Chain** | Ready | SHA-256 receipt chain; chain-of-custody audit |
-| **Graph Schema Versioning** | Ready | `schema_version` in SQLite; firewall_zone + network_segment entity types |
-| **Perimeter Entities** | Ready | Firewall zone nodes with colour-coded risk; network segment subnet bubbles |
-| **osquery Telemetry** | Optional | Live host telemetry via `OSQUERY_ENABLED=True` |
-| **CI Pipeline** | Ready | ruff + pytest (≥70% coverage) + pip-audit + gitleaks + frontend build/svelte-check |
-| **Threat Hunting** | Ready | HuntingView with rule-based hunt queries, live event search |
-| **Threat Intelligence** | Ready | IOC matching, OSINT enrichment, geolocated Threat Map |
-| **Asset Discovery** | Ready | Auto-derived entity inventory from telemetry |
-| **Auto AI Triage** | Ready | Background triage loop; POST /api/triage/run |
-| **Malcolm Real Telemetry** | Ready | EVE JSON ingestion; Zeek SPAN port active (Phase 36) |
-| **Sigma v2 Correlation** | Ready | Port scan, brute force, beaconing, multi-stage chain detection; CORR filter chips |
-| **Streaming Behavioral Profiles** | Ready | River-based entity anomaly scoring; score trend sparklines |
-| **Analyst Feedback Loop** | Ready | TP/FP verdict buttons; River classifier; Similar Cases via Chroma k-NN; feedback KPIs |
-
----
-
-## Prerequisites
-
-| Tool | Version | Install |
-|------|---------|---------|
-| Python | 3.12 (NOT 3.14) | `uv python install 3.12` |
-| uv | 0.10+ | `winget install astral-sh.uv` |
-| Node.js | 18+ LTS | `winget install OpenJS.NodeJS.LTS` |
-| Docker Desktop | Latest | [docs.docker.com/desktop](https://docs.docker.com/desktop/install/windows-install/) |
-| PowerShell 7 | 7.0+ | `winget install Microsoft.PowerShell` |
-| Ollama | 0.13+ | `winget install Ollama.Ollama` |
-
-> PowerShell 7 (`pwsh`) is required for the management scripts. Windows ships with PS 5.1 by default.
->
-> Python 3.14 is the system default. Do NOT use it — PEP 649 deferred annotations break pySigma, pydantic-core, and pyevtx-rs at runtime. Use 3.12 via uv.
+**Release:** `v1.3.0` (Security, Stack & Zero Trust Hardening Baseline) — **Phase 53** (Privacy Monitoring) complete. Canonical state and metrics live in [`STATUS.md`](STATUS.md) and [`governance/release_state.yaml`](governance/release_state.yaml).
 
 ---
 
 ## Quick Start
 
-```powershell
-# Clone and set up Python environment
+> [!NOTE]
+> Requires **Python 3.12** via `uv` (`>=3.12,<3.13`; Python 3.14 breaks PyO3 deps `pySigma`/`evtx`) and **Node.js 24 LTS** for the dashboard.
+
+```bash
+# 1. Clone and install dependencies
 git clone https://github.com/Reston2024/local-ai-soc.git AI-SOC-Brain
 cd AI-SOC-Brain
-uv python install 3.12
-uv venv --python 3.12
-.venv\Scripts\activate
-uv sync
+uv python install 3.12 && uv sync --group dev
 
-# Pull required Ollama models
-ollama pull qwen3:14b
-ollama pull mxbai-embed-large
+# 2. Pull local Ollama models
+ollama pull qwen3:14b && ollama pull bge-m3 && ollama pull foundation-sec:8b
 
-# Configure auth token (must be 32+ chars, or use "dev-only-bypass" locally)
-copy config\.env.example .env
-# Edit .env: AUTH_TOKEN=<generate with: python -c "import secrets; print(secrets.token_urlsafe(32))">
+# 3. Copy loopback dev config (boots cleanly with DEV_AUTH_BYPASS=true on 127.0.0.1)
+cp config/.env.example .env
 
-# Start backend (FastAPI on :8000)
+# 4. Start FastAPI backend (:8000) and Svelte 5 dashboard (:5173)
 uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-
-# In a second terminal — start frontend dev server
-cd dashboard
-npm install
-npm run dev
+npm --prefix dashboard install && npm --prefix dashboard run dev
 ```
 
-Open **http://localhost:5173/app/** in your browser.
+Open **`http://localhost:5173/app/`**, then ingest sample events and run Sigma detections:
 
-For HTTPS via Caddy:
-
-```powershell
-scripts\start.cmd        # starts FastAPI + Caddy Docker container
+```bash
+curl -X POST http://127.0.0.1:8000/api/ingest/file -F "file=@fixtures/ndjson/sample_events.ndjson"
+curl -X POST http://127.0.0.1:8000/api/detect/run
 ```
 
-Then open **https://localhost**.
+> [!IMPORTANT]
+> **Production Mode:** `DEV_AUTH_BYPASS=true` is rejected on non-loopback `HOST`. Before production or Caddy HTTPS (`scripts\start.cmd` → `https://localhost`):
+> 1. Set `DEV_AUTH_BYPASS=false` and a 32+ char `SIGNING_SECRET` (`python -c "import secrets; print(secrets.token_hex(32))"`).
+> 2. Create a named admin operator: `uv run python scripts/bootstrap_operator.py --username admin --role admin --totp`.
+> 3. Authenticate in the dashboard Sign-In modal with your API key (and 6-digit `X-TOTP-Code` when TOTP is enabled).
 
 ---
 
-## Ingesting Events
+## Architecture
 
-```powershell
-# Ingest sample NDJSON events
-curl -X POST http://localhost:8000/api/ingest/file `
-  -H "Authorization: Bearer <your-token>" `
-  -F "file=@fixtures/ndjson/sample_events.ndjson"
+All inference, columnar analytics, embedded vectors, Sigma detection, and attack-graph correlation run locally. An optional LAN collector (Malcolm NSM, MISP, TheHive, SpiderFoot) feeds telemetry and enrichment over verified TLS.
 
-# Run Sigma detection
-curl -X POST http://localhost:8000/api/detect/run `
-  -H "Authorization: Bearer <your-token>"
+```mermaid
+flowchart LR
+    subgraph LAN["Optional LAN Collector (Verified TLS)"]
+        MAL["Malcolm NSM<br/>OpenSearch · Suricata · Zeek"]
+        INT["Intel &amp; Case Ops<br/>MISP · TheHive · SpiderFoot"]
+    end
+
+    subgraph DESK["Workstation — AI-SOC-Brain (Local-First)"]
+        CADDY["Caddy 2.11.9-alpine<br/>HTTPS · CSP · SSE"]
+        SPA["Svelte 5 SPA<br/>21 Views · Sign-In"]
+        API["FastAPI 0.170<br/>RBAC · TOTP · Sigma · SOAR"]
+        EVT["DuckDB 2.0.1 LTS<br/>data/events.duckdb"]
+        VEC["DuckDBVectorStore<br/>data/vectors.duckdb"]
+        SQL["SQLite WAL<br/>data/graph.sqlite3"]
+        OLL["Local Ollama GPU<br/>qwen3:14b · foundation-sec:8b · bge-m3"]
+    end
+
+    MAL -- "HTTPS (fail-closed)" --> API
+    INT -- "HTTPS (fail-closed)" --> API
+    SPA --> CADDY --> API
+    API --> EVT
+    API --> VEC
+    API --> SQL
+    API --> OLL
 ```
+
+> [!TIP]
+> **Upgrading from v1.2 / ChromaDB:** ChromaDB is removed and replaced by embedded `DuckDBVectorStore` (`data/vectors.duckdb`). DuckDB `2.0.1` reads existing `1.x` `events.duckdb` files cleanly; run `uv run python scripts/rebuild_vectors.py` once to rebuild `bge-m3` vectors (see [`docs/reproducibility.md`](docs/reproducibility.md) for optional DuckDB 2.0 compaction).
 
 ---
 
-## Development
+## Security, Privacy & NSA 2026 Zero Trust
 
-```powershell
-# Run all unit tests
-uv run pytest tests/unit/ -q
+AI-SOC-Brain maps controls transparently against all **7 pillars** of the **2026 NSA Zero Trust Implementation Guidelines (ZIGs)**—separating verified defaults, operator-configured controls, and out-of-scope enterprise features.
 
-# Run with coverage report
-uv run pytest tests/unit/ --cov=backend --cov=ingestion --cov-report=term-missing
+- **Identity & Access:** Named-operator `bcrypt` (`5.1.0`) API keys, 3-tier RBAC (`admin`/`analyst`/`viewer`), RFC 6238 TOTP (`X-TOTP-Code`) with SQLite replay protection, short-lived path-scoped `?dl=` tokens (`SIGNING_SECRET`), and Svelte 5 Sign-In modal. Legacy `AUTH_TOKEN`, `?token=`, and `bootstrap_admin_if_empty()` are removed.
+- **Fail-Closed Internal TLS:** All 5 LAN clients (`Malcolm`, `MISP`, `TheHive`, `SpiderFoot`, `Ubuntu normalizer`) default to `https://` + `*_SSL_VERIFY=true` via `backend/core/tls.py`, supporting `INTERNAL_CA_BUNDLE` and rejecting non-loopback plaintext `http://`.
+- **Hardened Embedded Data:** `DuckDBStore` and `DuckDBVectorStore` enforce `enable_external_access=false`; collection deletion requires `_admin_override=True` and triggers Sigma meta-detection tracking.
+- **AI Safety & Supply Chain:** Prompt-injection scrubbing (Unicode NFC + base64 + exfiltration/jailbreak patterns), SHA-256 prompt provenance across all 7 templates (`prompts/copilot.py`), citation checks, optional model digest pinning, SHA-pinned CI workflows, digest-pinned Caddy, CycloneDX SBOMs (Python + npm), `pip-audit` (0 critical/high CVEs), `gitleaks`, and 6 pytest suites (`1,438 passed`, `91.19%` security-module coverage).
 
-# Frontend dev server (hot reload)
-cd dashboard && npm run dev
+[**Zero Trust Alignment (7 Pillars)**](docs/ZERO_TRUST_ALIGNMENT.md) · [**Security Claims & Tests**](docs/SECURITY_CLAIMS.md) · [**AI Governance**](docs/AI_GOVERNANCE.md) · [**Threat Model**](THREAT_MODEL.md)
 
-# Frontend production build
-cd dashboard && npm run build
+---
 
-# Lint Python
+## Core Capabilities
+
+- **Telemetry & Detection:** EVTX, JSON/NDJSON, CSV, osquery, Windows Event Log, IPFire syslog, Suricata EVE, Malcolm/Zeek; `pySigma 2.5.0` DuckDB backend + Sigma v2 correlation; Hayabusa & Chainsaw hunting; MITRE CAR & Atomic Red Team tracking.
+- **Investigation & Local AI:** Union-Find clustering, Cytoscape fCoSE attack graph, SHA-256 evidence provenance, RAG Q&A (`qwen3:14b` + `bge-m3` + optional `BAAI/bge-reranker-v2-m3`), copilot chat (`foundation-sec:8b`), 7-tool `smolagents` agent, River behavioral anomaly scoring, and TP/FP feedback loop.
+- **Response, Intel & Privacy:** 30 analyst-gated SOAR playbooks (CISA/NIST/DART), HITL enforcement policy gate, WeasyPrint PDF & MITRE heatmaps, MISP/TheHive/SpiderFoot integrations, Threat Map, and EasyPrivacy + Disconnect.me tracker monitoring.
+
+<details>
+<summary><strong>All 21 Dashboard Views (Svelte 5 SPA)</strong></summary>
+
+| Group | View | Component | Scope |
+|-------|------|-----------|-------|
+| Monitor | Overview | `OverviewView.svelte` | Posture score, service health (`vectors`), KPIs |
+| Monitor | Detections | `DetectionsView.svelte` | Sigma/correlation alerts, CAR, AI triage, TP/FP |
+| Monitor | Events | `EventsView.svelte` | Full-text & field DuckDB event search |
+| Monitor | Assets | `AssetsView.svelte` | Auto-discovered host/IP/segment inventory |
+| Monitor | Privacy | `PrivacyView.svelte` | EasyPrivacy & Disconnect.me tracker monitoring |
+| Investigate | Investigation | `InvestigationView.svelte` | Timeline, causality, copilot chat, OSINT, TheHive |
+| Investigate | Attack Graph | `GraphView.svelte` | Cytoscape fCoSE graph, risk scores, Dijkstra paths |
+| Investigate | Provenance | `ProvenanceView.svelte` | Evidence chain-of-custody & LLM provenance |
+| Intelligence | Threat Intel | `ThreatIntelView.svelte` | MISP IOC sync, matching, OSINT enrichment |
+| Intelligence | ATT&CK Coverage | `AttackCoverageView.svelte` | MITRE ATT&CK tactic/technique matrix |
+| Intelligence | Hunting | `HuntingView.svelte` | Live DuckDB hunts, Hayabusa & Chainsaw EVTX scans |
+| Intelligence | Threat Map | `MapView.svelte` | Geolocated Leaflet threat map |
+| Intelligence | Atomics | `AtomicsView.svelte` | Atomic Red Team validation catalog |
+| Intelligence | Anomaly Profiles | `AnomalyView.svelte` | River behavioral baselines & sparklines |
+| Respond | Playbooks | `PlaybooksView.svelte` | 30 IR playbooks with analyst-gated SSE runs |
+| Respond | Recommendations | `RecommendationsView.svelte` | Schema-validated AI recommendation queue |
+| Respond | Reports | `ReportsView.svelte` | PDF reports, MITRE heatmap, NIST CSF 2.0, TheHive |
+| Platform | Performance | `PerformanceView.svelte` | Backend, DuckDB, Ollama GPU, OpenSearch metrics |
+| Platform | AI Query | `QueryView.svelte` | Streaming RAG Q&A with citation verification |
+| Platform | Ingest | `IngestView.svelte` | File upload (`.evtx/.json/.ndjson/.csv`) & jobs |
+| Platform | Settings | `SettingsView.svelte` | Operators (RBAC/TOTP), auth session, collectors |
+
+</details>
+
+<details>
+<summary><strong>API Reference Overview</strong></summary>
+
+All `/api/*` routes require `Authorization: Bearer <operator-key>` (+ `X-TOTP-Code` if TOTP enabled). Downloads use `?dl=` tokens from `POST /api/auth/download-token`. Only `/health` is unauthenticated.
+
+| Domain | Endpoints |
+|--------|-----------|
+| Health & Auth | `GET /health`, `POST /api/auth/download-token`, `GET/POST/PATCH /api/operators` |
+| Ingest & Events | `POST /api/ingest`, `POST /api/ingest/file`, `GET /api/ingest/status/{job_id}`, `GET/POST /api/events`, `POST /api/events/search`, `GET /api/export` |
+| Detection & ML | `POST /api/detect/run`, `GET /api/detect`, `GET /api/correlate`, `GET /api/anomaly/score`, `GET /api/anomaly/trend`, `POST /api/feedback`, `GET /api/feedback/similar` |
+| Investigation & AI | `POST /api/investigate`, `POST /api/investigate/auto`, `GET/POST /api/investigations`, `POST /api/investigations/{id}/chat`, `POST /api/query/ask/stream`, `POST /api/explain`, `POST /api/triage/run` |
+| Graph & Intel | `GET /api/graph/global`, `GET /api/graph/{investigation_id}`, `GET /api/graph/traverse/{entity_id}`, `GET /api/causality`, `GET /api/top-threats`, `GET /api/assets`, `GET /api/privacy/*` |
+| SOAR & Audit | `GET/POST /api/playbooks`, `POST /api/playbooks/{id}/run/{inv_id}`, `GET /api/playbook-runs/{run_id}/stream`, `GET/POST /api/recommendations`, `POST /api/receipts`, `GET /api/metrics`, `GET /api/provenance/*` |
+
+Full inventory: [`docs/manifest.md`](docs/manifest.md).
+
+</details>
+
+<details>
+<summary><strong>Development, Migration &amp; Ops Scripts</strong></summary>
+
+```bash
 uv run ruff check .
+uv run pytest tests/unit/ tests/security/ tests/scenarios/ tests/architecture/ tests/ai/ tests/sigma_smoke/ -q
+npm --prefix dashboard run check && npm --prefix dashboard run build
 ```
 
-**Current test baseline:** 938+ passing tests
+| Script | Purpose |
+|--------|---------|
+| `scripts/bootstrap_operator.py` | Create named operator (`--totp` optional), print API key once |
+| `scripts/rebuild_vectors.py` | Rebuild `data/vectors.duckdb` embeddings (`bge-m3`) |
+| `scripts/start_reranker.py` | Start optional `BAAI/bge-reranker-v2-m3` service (`:8100`) |
+| `scripts/start.cmd` / `stop.cmd` / `status.cmd` | Manage FastAPI + digest-pinned Caddy on Windows |
+| `scripts/configure-acls.ps1` / `configure-firewall.ps1` | Harden `data/` ACLs and block non-loopback Ollama `:11434` |
+| `scripts/backup-soc-brain.ps1` | Backup DuckDB, SQLite, and config files |
 
----
-
-## Two-Box Infrastructure
-
-### Desktop — SOC Brain (Windows 11, RTX 5080)
-
-Primary compute node. All AI inference, detection, correlation, and analysis run here.
-
-| Service | Runtime | Port |
-|---------|---------|------|
-| FastAPI / Uvicorn | Native Python 3.12 | :8000 |
-| Caddy | Docker (~40MB) | :443 |
-| Ollama qwen3:14b | Native Windows | :11434 |
-| DuckDB | In-process embedded | — |
-| ChromaDB | In-process embedded | — |
-| SQLite | In-process embedded | — |
-
-### supportTAK-server — Dumb Pipe (Ubuntu, GMKtec N150, 192.168.1.22)
-
-Network telemetry collection and indexing only. No AI. No inference.
-
-| Service | Purpose | Status |
-|---------|---------|--------|
-| Malcolm (17 containers) | NSM orchestration | Running |
-| OpenSearch | Log indexing (7.4 GB RAM) | Running |
-| Logstash | Log processing pipeline | Running |
-| Filebeat | Log shipping | Running |
-| Arkime | Network session indexing | Running (no PCAP feed) |
-| Zeek | Network protocol logs | Running but 0 output — no SPAN port |
-| pcap-capture | Packet capture | Idle — no SPAN port |
-| Strelka, NetBox, Keycloak, etc. | Various | Idle — no PCAP feed |
-
----
-
-## Storage
-
-- `data/events.duckdb` — normalized events (columnar analytics)
-- `data/chroma/` — vector embeddings (BM25 + semantic search)
-- `data/graph.sqlite3` — entity nodes, edges, detections, cases (WAL mode)
-
----
-
-## Dashboard Views
-
-| View | File | Status |
-|------|------|--------|
-| Detections | `DetectionsView.svelte` | Ready |
-| Investigation | `InvestigationView.svelte` | Ready |
-| Attack Graph | `GraphView.svelte` | Ready — Cytoscape.js fCoSE, Dijkstra paths |
-| Playbooks | `PlaybooksView.svelte` | Ready — library browser + step execution |
-| Events | `EventsView.svelte` | Ready |
-| Query (RAG) | `QueryView.svelte` | Ready — SSE streaming |
-| Ingest | `IngestView.svelte` | Ready |
-| Reports | `ReportsView.svelte` | Ready — PDF, MITRE heatmap, TheHive export |
-| Settings / Operators | `SettingsView.svelte` | Ready |
-| Assets | `AssetsView.svelte` | Partial — "Discover Assets" disabled (Phase 34) |
-| Threat Intel | `ThreatIntelView.svelte` | Stub — fake data, "BETA" badge (Phase 33) |
-| Hunting | `HuntingView.svelte` | Stub — all buttons disabled (Phase 32) |
-
----
-
-## API Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/health` | Status check (unauthenticated) |
-| GET/POST | `/api/events` | List / ingest single event |
-| POST | `/api/events/search` | Search events by field |
-| POST | `/api/ingest` | Batch ingest with source label |
-| POST | `/api/ingest/file` | Ingest from uploaded file |
-| GET | `/api/ingest/status/{job_id}` | Ingest job status |
-| POST | `/api/query/ask/stream` | Semantic RAG query — SSE stream |
-| POST | `/api/detect/run` | Run Sigma rules against stored events |
-| GET | `/api/detect` | List detection results |
-| GET | `/api/graph/global` | Global entity graph |
-| GET | `/api/graph/{investigation_id}` | Investigation subgraph |
-| GET | `/api/graph/entity/{entity_id}` | Entity neighbours |
-| GET | `/api/graph/traverse/{entity_id}` | BFS traversal from entity |
-| GET | `/api/export` | Export events as NDJSON |
-| POST | `/api/investigate` | Unified investigation pipeline |
-| GET/POST | `/api/investigations` | List / create investigations |
-| GET | `/api/investigations/{id}/timeline` | Investigation timeline |
-| POST | `/api/investigations/{id}/chat` | AI copilot chat (SSE) |
-| POST | `/api/score` | Entity risk scoring |
-| GET | `/api/top-threats` | Top-scored threat entities |
-| POST | `/api/explain` | LLM explanation for detection/event |
-| GET | `/api/metrics` | SOC metrics and KPIs |
-| GET | `/api/correlate` | Event correlation clusters |
-| GET | `/api/causality` | Process causality graph |
-| GET | `/api/telemetry` | osquery live telemetry status |
-| GET | `/api/playbooks` | List all playbooks |
-| POST | `/api/playbooks` | Create a playbook |
-| GET | `/api/playbooks/{id}` | Get playbook by ID |
-| POST | `/api/playbooks/{id}/run/{inv_id}` | Start a playbook run |
-| PATCH | `/api/playbook-runs/{run_id}/step/{n}` | Analyst confirms step N |
-| PATCH | `/api/playbook-runs/{run_id}/cancel` | Cancel a run |
-| GET | `/api/playbook-runs/{run_id}` | Fetch run state |
-| GET | `/api/playbook-runs/{run_id}/stream` | SSE stream of step events |
-| GET/POST/PATCH | `/api/operators` | Operator CRUD (RBAC) |
-| GET/POST | `/api/recommendations` | AI recommendation artifact store |
-| POST | `/api/receipts` | Firewall execution receipts |
-| GET | `/api/firewall/status` | FirewallCollector heartbeat |
-
-| POST | `/api/feedback` | Submit TP/FP analyst verdict |
-| GET | `/api/feedback/similar` | Chroma k-NN similar confirmed incidents |
-| GET | `/api/anomaly/score` | Entity behavioral anomaly score |
-| GET | `/api/anomaly/trend` | Entity score trend over time |
-
-**Phase 45+:** `/api/investigate/auto` (agentic investigation pipeline)
-
-**Auth:** All `/api/*` routes require `Authorization: Bearer <token>`. `AUTH_TOKEN` must be 32+ chars or `dev-only-bypass` in `.env`.
-
----
-
-## Phase History
-
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 1 | Foundation — FastAPI, DuckDB, SQLite, Chroma | ✅ |
-| 2 | Ingestion — EVTX/JSON/CSV/osquery parsers, entity extraction | ✅ |
-| 3 | Detection + RAG — Sigma/pySigma, DuckDB backend, Chroma search | ✅ |
-| 4 | Graph + Correlation — SQLite graph, Union-Find clustering | ✅ |
-| 5 | Dashboard — Svelte 5 SPA, Cytoscape.js | ✅ |
-| 6 | Hardening — Caddy HTTPS, type safety, test coverage | ✅ |
-| 7 | Investigation Engine — RAG, timeline, attack chain | ✅ |
-| 8 | SOC Brain — Full investigation platform, APT fixture, osquery | ✅ |
-| 9 | Intelligence — Risk scorer, anomaly rules, LLM explanations | ✅ |
-| 10 | Compliance Hardening — Auth, audit logging, CI, ACLs | ✅ |
-| 11 | Cleanup — backend/src/ deleted, coverage ≥70% | ✅ |
-| 12 | API Hardening + Parser Coverage | ✅ |
-| 13 | SOC Metrics, KPIs, HuggingFace model upgrade | ✅ |
-| 14 | LLMOps Evaluation, Investigation AI Copilot | ✅ |
-| 15 | Attack Graph UI — Cytoscape.js fCoSE, attack paths, MITRE overlay | ✅ |
-| 16 | Security Hardening — end-to-end auth, citation verification, injection scrubbing, frontend CI | ✅ |
-| 17 | SOAR & Playbook Engine — 5 NIST IR playbooks, analyst-gated execution, SSE, UI | ✅ |
-| 18 | Reporting & Compliance — PDF reports, MITRE ATT&CK heatmap, KPI trends, NIST CSF 2.0, TheHive export | ✅ |
-| 19 | Identity & RBAC — operator table, bcrypt, role-based guards | ✅ |
-| 20 | Schema Standardisation — ECS/OCSF alignment, NormalizedEvent migration | ✅ |
-| 21 | Evidence Provenance — SHA-256 content hashing, chain-of-custody audit | ✅ |
-| 22 | AI Lifecycle Hardening — model drift detection, grounding scores, LLMOps audit | ✅ |
-| 23 | Firewall Telemetry — IPFire syslog + Suricata EVE parsers, collector, heartbeat | ✅ |
-| 23.5 | Security Hardening — 18 expert panel findings: token validation, MFA, injection scrubbing, CSP, DuckDB lockdown, ChromaDB ACL, Ollama digest pinning, CI gate | ✅ |
-| 24 | Recommendation Artifact Store — AI → approve → dispatch pipeline, JSON schema validation | ✅ |
-| 25 | Receipt Ingestion — Firewall execution receipts → case state propagation | ✅ |
-| 26 | Graph Schema Versioning — schema_version, firewall_zone, network_segment entities | ✅ |
-| 27 | Malcolm NSM Integration — MalcolmCollector → OpenSearch → DuckDB | ✅ |
-| 28 | Dashboard Integration Fixes — RAG SSE, event search shape, ingest status, SettingsView routing | ✅ |
-| 29 | Missing Phase Verifiers — VERIFICATION.md for all phases | ✅ |
-| 30 | Final Security + Sign-Off — Sigma guard, Caddy digest pin, Phase 22 UI | ✅ |
-| 31 | Malcolm Real Telemetry + Evidence Archive — EVE JSON ingestion, Malcolm collector | ✅ |
-| 32 | Real Threat Hunting — HuntingView backend API, live hunt queries | ✅ |
-| 33 | Real Threat Intelligence — IOC matching, OSINT feeds, live enrichment | ✅ |
-| 34 | Asset Inventory — auto-derived entity inventory from telemetry | ✅ |
-| 35 | SOC Completeness + Auto AI Triage loop — background worker, triage API | ✅ |
-| 36 | Zeek Full Telemetry — Netgear GS308E SPAN port, Zeek flow analysis | ✅ |
-| 37 | Analyst Report Templates — structured report authoring, case export | ✅ |
-| 38 | CISA Playbook Content — expanded playbook library | ✅ |
-| 39 | CAR Analytics Integration — MITRE CAR detection enrichment in DetectionsView | ✅ |
-| 40 | Threat Map — geolocated OSINT attacker map, IP enrichment | ✅ |
-| 41 | Anomaly Baseline Engine — DuckDB sliding-window baselines, severity heat map | ✅ |
-| 42 | Streaming Behavioral Profiles — River online anomaly scoring, score trend sparklines | ✅ |
-| 43 | Sigma v2 Correlation Rules — port scan, brute force, beaconing, multi-stage chain detection | ✅ |
-| 44 | Analyst Feedback Loop — TP/FP verdicts, River classifier, Chroma k-NN similar cases, feedback KPIs | ✅ |
-| **45** | **Agentic Investigation** | **Next** |
-
----
-
-## Management Scripts
-
-| Script | Description |
-|--------|-------------|
-| `scripts\start.cmd` | Start FastAPI backend + Caddy Docker container |
-| `scripts\stop.cmd` | Stop all services |
-| `scripts\status.cmd` | Show service health |
-| `scripts\configure-acls.ps1` | Harden `data/` directory permissions |
-| `scripts\configure-firewall.ps1` | Block Ollama port 11434 from non-localhost |
+</details>
 
 ---
 
 ## Documentation
 
-| File | Description |
-|------|-------------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, two-box architecture, data flow, decisions |
-| [DECISION_LOG.md](DECISION_LOG.md) | Architecture Decision Records (ADR-001 through ADR-033) |
-| [STATE.md](STATE.md) | Live project state — current phase, decisions, next steps |
-| [THREAT_MODEL.md](THREAT_MODEL.md) | Threat model for local desktop deployment |
-| [REPRODUCIBILITY_RECEIPT.md](REPRODUCIBILITY_RECEIPT.md) | Pinned dependency versions + infrastructure |
-| [docs/manifest.md](docs/manifest.md) | Full file tree and API reference |
+| Document | Scope |
+|----------|-------|
+| [STATUS.md](STATUS.md) · [governance/release_state.yaml](governance/release_state.yaml) | Canonical release state, phase history, metrics, assurance gaps |
+| [docs/ZERO_TRUST_ALIGNMENT.md](docs/ZERO_TRUST_ALIGNMENT.md) | Honest 7-pillar NSA 2026 ZIGs mapping |
+| [docs/SECURITY_CLAIMS.md](docs/SECURITY_CLAIMS.md) | Falsifiable security claims → code, tests, CI gates |
+| [docs/AI_GOVERNANCE.md](docs/AI_GOVERNANCE.md) | Model inventory, SHA-256 prompt versioning, defense layers, kill-switch |
+| [THREAT_MODEL.md](THREAT_MODEL.md) · [ARCHITECTURE.md](ARCHITECTURE.md) | Threat model & two-box system architecture |
+| [docs/decision-log.md](docs/decision-log.md) · [docs/reproducibility.md](docs/reproducibility.md) | ADRs (`ADR-001`–`ADR-035`), pinned versions, SBOMs, DuckDB 2.0 guide |
+| [DEPRECATION.md](DEPRECATION.md) · [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md) | Completed removals & LAN collector hardware guide |
 
 ---
 
 ## License
 
-Private — single-analyst internal tooling.
+Private — single-analyst internal security tooling.
