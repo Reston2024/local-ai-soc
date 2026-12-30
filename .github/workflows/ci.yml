@@ -36,7 +36,7 @@ jobs:
         run: uv sync --group dev
       - name: Run tests with coverage
         run: |
-          uv run pytest tests/unit/ tests/security/ \
+          uv run pytest tests/unit/ tests/security/ tests/scenarios/ tests/architecture/ tests/ai/ tests/sigma_smoke/ \
             --cov=backend \
             --cov=ingestion \
             --cov=detections \
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: dashboard/package-lock.json
       - name: Install dependencies
@@ -95,11 +95,11 @@ jobs:
         run: pip install uv
       - name: Install dependencies
         run: uv sync --group dev
-      - name: Install pip-audit
-        run: uv run pip install pip-audit
       - name: Run pip-audit
-        # CVE-2026-4539: pygments AdlLexer ReDoS — no fix released yet as of 2026-03-27
-        run: uv run pip-audit --desc --ignore-vuln CVE-2026-4539
+        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): transitive pillow==13.0.0
+        # (parents: qrcode[pil], weasyprint, smolagents) — severity=MODERATE,
+        # no upstream fix as of 2026-12-29 (fix_versions: []), unreachable PIL.ImageMath path.
+        run: uv run --with pip-audit pip-audit --desc --ignore-vuln CVE-2026-137940
 
   secret-scan:
     name: Secret Scan (gitleaks)
@@ -118,16 +118,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install yq (YAML parser)
-        run: |
-          sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
-          sudo chmod +x /usr/local/bin/yq
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: Install dependencies
+        run: uv sync
 
       - name: Extract canonical phase from governance/release_state.yaml
         id: canonical
         run: |
-          PHASE=$(yq '.release.latest_completed_phase' governance/release_state.yaml)
+          PHASE=$(uv run python -c "import yaml; print(yaml.safe_load(open('governance/release_state.yaml'))['release']['latest_completed_phase'])")
           echo "phase=${PHASE}" >> "$GITHUB_OUTPUT"
           echo "Canonical latest phase: ${PHASE}"
 
@@ -143,13 +145,13 @@ jobs:
           fi
           echo "OK: README.md references Phase ${PHASE}"
 
-      - name: Check STATE.md mentions canonical phase
+      - name: Check STATUS.md mentions canonical phase
         run: |
           PHASE="${{ steps.canonical.outputs.phase }}"
-          if ! grep -q "Phase ${PHASE}" STATE.md; then
-            echo "ERROR: STATE.md does not mention Phase ${PHASE}"
+          if ! grep -q "Phase ${PHASE}" STATUS.md; then
+            echo "ERROR: STATUS.md does not mention Phase ${PHASE}"
             echo "Canonical phase in governance/release_state.yaml: ${PHASE}"
-            echo "Update STATE.md to reference Phase ${PHASE}."
+            echo "Update STATUS.md to reference Phase ${PHASE}."
             exit 1
           fi
-          echo "OK: STATE.md references Phase ${PHASE}"
+          echo "OK: STATUS.md references Phase ${PHASE}"
