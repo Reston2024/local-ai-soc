@@ -150,14 +150,6 @@ export interface GraphResponse {
   edge_count: number
 }
 
-// Phase 4 graph response (from GET /graph)
-export interface Phase4GraphResponse {
-  nodes: any[]
-  edges: any[]
-  attack_paths: any[]
-  stats: Record<string, number>
-}
-
 export interface IngestJobStatus {
   job_id: string
   status: 'pending' | 'running' | 'complete' | 'error'
@@ -712,19 +704,161 @@ export interface DnsTwistLookalike {
 }
 
 const BASE = ''  // proxied via Vite dev server, or same origin in prod
+const TOKEN_STORAGE_KEY = 'api_token'
 
-/** Returns the current API token from localStorage or Vite env fallback. */
-function getApiToken(): string {
-  if (typeof localStorage !== 'undefined') {
-    const stored = localStorage.getItem('api_token')
-    if (stored) return stored
-  }
-  return import.meta.env.VITE_API_TOKEN ?? 'changeme'
+export interface AuthRequiredDetail {
+  totpRequired: boolean
+  message: string
 }
 
-/** Returns auth headers for every request. */
+export type AuthRequiredListener = (detail: AuthRequiredDetail) => void
+
+export type AuthProbeResult =
+  | { ok: true }
+  | { ok: false; status: number; totpRequired: boolean; message: string }
+
+let _totpCode: string | null = null
+let _signedOut = false
+const _authListeners = new Set<AuthRequiredListener>()
+
+/** Returns the current API token from sessionStorage or optional Vite env fallback, or null if unset. */
+export function getApiToken(): string | null {
+  if (typeof sessionStorage !== 'undefined') {
+    const stored = sessionStorage.getItem(TOKEN_STORAGE_KEY)
+    if (stored) return stored
+  }
+  if (_signedOut) return null
+  const envToken = import.meta.env.VITE_API_TOKEN
+  return envToken ? envToken : null
+}
+
+/** Saves an operator API token into sessionStorage (cleared when the browser tab closes). */
+export function setApiToken(token: string): void {
+  const trimmed = token.trim()
+  _signedOut = false
+  if (typeof sessionStorage !== 'undefined') {
+    if (trimmed) {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, trimmed)
+    } else {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    }
+  }
+}
+
+/** Clears the stored API token and in-memory TOTP code. */
+export function clearApiToken(): void {
+  _signedOut = true
+  _totpCode = null
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+  }
+}
+
+/** Sets or clears the in-memory 6-digit TOTP code sent via X-TOTP-Code. */
+export function setTotpCode(code: string | null): void {
+  const trimmed = code?.trim() ?? ''
+  _totpCode = trimmed ? trimmed : null
+}
+
+/** Registers a listener invoked whenever an /api/* request returns HTTP 401. Returns an unsubscribe fn. */
+export function onAuthRequired(cb: AuthRequiredListener): () => void {
+  _authListeners.add(cb)
+  return () => {
+    _authListeners.delete(cb)
+  }
+}
+
+function parse401Detail(rawBody: string): AuthRequiredDetail {
+  let message = 'Authentication required'
+  if (rawBody) {
+    try {
+      const parsed = JSON.parse(rawBody)
+      if (typeof parsed?.detail === 'string' && parsed.detail.trim()) {
+        message = parsed.detail.trim()
+      } else if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+        message = parsed.message.trim()
+      }
+    } catch {
+      if (rawBody.trim()) message = rawBody.trim()
+    }
+  }
+  return {
+    totpRequired: /totp/i.test(message),
+    message,
+  }
+}
+
+function notifyAuthRequired(detail: AuthRequiredDetail): void {
+  for (const listener of _authListeners) {
+    try {
+      listener(detail)
+    } catch {
+      // isolate listener failures
+    }
+  }
+}
+
+/** Returns auth headers for every request. Omits Authorization when no token is set
+ *  so DEV_AUTH_BYPASS=true on loopback works cleanly without sending invalid credentials. */
 function authHeaders(): Record<string, string> {
-  return { 'Authorization': `Bearer ${getApiToken()}` }
+  const headers: Record<string, string> = {}
+  const token = getApiToken()
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+  if (_totpCode) {
+    headers['X-TOTP-Code'] = _totpCode
+  }
+  return headers
+}
+
+/** Wrapper around fetch() that attaches auth headers and dispatches onAuthRequired on 401 from /api/*. */
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const extraHeaders = init?.headers
+    ? (init.headers instanceof Headers
+      ? Object.fromEntries(init.headers.entries())
+      : Array.isArray(init.headers)
+        ? Object.fromEntries(init.headers)
+        : init.headers)
+    : {}
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { ...authHeaders(), ...extraHeaders },
+  })
+  if (res.status === 401 && path.startsWith('/api/')) {
+    const bodyText = await res.clone().text().catch(() => '')
+    notifyAuthRequired(parse401Detail(bodyText))
+  }
+  return res
+}
+
+/** Probes current credentials against GET /api/events?page=1&page_size=1 (accessible to
+ *  admin, analyst, and viewer roles) without triggering global onAuthRequired recursion. */
+export async function probeAuth(): Promise<AuthProbeResult> {
+  try {
+    const res = await fetch(`${BASE}/api/events?page=1&page_size=1`, {
+      headers: authHeaders(),
+    })
+    if (res.ok) return { ok: true }
+    const bodyText = await res.text().catch(() => '')
+    if (res.status === 401) {
+      const detail = parse401Detail(bodyText)
+      return { ok: false, status: 401, totpRequired: detail.totpRequired, message: detail.message }
+    }
+    return {
+      ok: false,
+      status: res.status,
+      totpRequired: false,
+      message: bodyText.trim() || `Verification failed (HTTP ${res.status})`,
+    }
+  } catch (e: unknown) {
+    return {
+      ok: false,
+      status: 0,
+      totpRequired: false,
+      message: e instanceof Error ? e.message : 'Unable to reach backend API',
+    }
+  }
 }
 
 /** Build a short-lived, path-scoped download URL for binary endpoints (PDF, ZIP)
@@ -735,9 +869,9 @@ function authHeaders(): Record<string, string> {
  *  string) that expires in ~120s, and append it as `?dl=<token>`. */
 export async function getDownloadUrl(path: string): Promise<string> {
   const signedPath = path.split('?')[0]
-  const res = await fetch(`${BASE}/api/auth/download-token`, {
+  const res = await apiFetch('/api/auth/download-token', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: signedPath }),
   })
   if (!res.ok) {
@@ -872,14 +1006,15 @@ export interface PrivacyTlsEvent {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...options?.headers },
+  const res = await apiFetch(path, {
     ...options,
+    headers: { 'Content-Type': 'application/json', ...(options?.headers as Record<string, string> | undefined) },
   })
   if (!res.ok) {
     const text = await res.text()
     throw new Error(`API ${path}: ${res.status} ${text}`)
   }
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
 
@@ -964,9 +1099,9 @@ export const api = {
 
   query: {
     ask: async (question: string, context_events?: string[]): Promise<string> => {
-      const res = await fetch('/api/query/ask/stream', {
+      const res = await apiFetch('/api/query/ask/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, context_events }),
       })
       if (!res.ok) throw new Error(`Query failed: ${res.status}`)
@@ -988,7 +1123,7 @@ export const api = {
     upload: async (file: File): Promise<IngestJobStatus> => {
       const form = new FormData()
       form.append('file', file)
-      const res = await fetch('/api/ingest/file', { method: 'POST', headers: { ...authHeaders() }, body: form })
+      const res = await apiFetch('/api/ingest/file', { method: 'POST', body: form })
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`)
       return res.json()
     },
@@ -1101,9 +1236,9 @@ export const api = {
       onError: (message: string) => void,
       signal?: AbortSignal,
     ): Promise<void> => {
-      const res = await fetch('/api/investigate/agentic', {
+      const res = await apiFetch('/api/investigate/agentic', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ detection_id: detectionId }),
         signal,
       })
@@ -1151,9 +1286,9 @@ export const api = {
       onDone: () => void,
       signal?: AbortSignal,
     ): Promise<void> => {
-      const res = await fetch(`/api/investigations/${investigationId}/chat`, {
+      const res = await apiFetch(`/api/investigations/${investigationId}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question }),
         signal,
       })
@@ -1174,16 +1309,15 @@ export const api = {
     recent: (limit = 20) =>
       request<{ records: Array<{ record_id: string; record_type: string; label: string; created_at: string }> }>(
         `/api/provenance/recent?limit=${limit}`,
-        { headers: authHeaders() },
       ),
     ingest: (eventId: string) =>
-      request<IngestProvenanceRecord>(`/api/provenance/ingest/${encodeURIComponent(eventId)}`, { headers: authHeaders() }),
+      request<IngestProvenanceRecord>(`/api/provenance/ingest/${encodeURIComponent(eventId)}`),
     detection: (detectionId: string) =>
-      request<DetectionProvenanceRecord>(`/api/provenance/detection/${encodeURIComponent(detectionId)}`, { headers: authHeaders() }),
+      request<DetectionProvenanceRecord>(`/api/provenance/detection/${encodeURIComponent(detectionId)}`),
     llm: (auditId: string) =>
-      request<LlmProvenanceRecord>(`/api/provenance/llm/${encodeURIComponent(auditId)}`, { headers: authHeaders() }),
+      request<LlmProvenanceRecord>(`/api/provenance/llm/${encodeURIComponent(auditId)}`),
     playbook: (runId: string) =>
-      request<PlaybookProvenanceRecord>(`/api/provenance/playbook/${encodeURIComponent(runId)}`, { headers: authHeaders() }),
+      request<PlaybookProvenanceRecord>(`/api/provenance/playbook/${encodeURIComponent(runId)}`),
   },
 
   recommendations: {
@@ -1242,25 +1376,24 @@ export const api = {
     query: (query: string, analyst_id = 'analyst') =>
       request<HuntResult>('/api/hunts/query', {
         method: 'POST',
-        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, analyst_id }),
       }),
     presets: () =>
-      request<{ presets: HuntPreset[] }>('/api/hunts/presets', { headers: authHeaders() }),
+      request<{ presets: HuntPreset[] }>('/api/hunts/presets'),
     getResults: (hunt_id: string) =>
-      request<HuntHistoryItem>(`/api/hunts/${hunt_id}/results`, { headers: authHeaders() }),
+      request<HuntHistoryItem>(`/api/hunts/${hunt_id}/results`),
     history: (limit = 20) =>
-      request<{ hunts: HuntHistoryItem[] }>(`/api/hunts/history?limit=${limit}`, { headers: authHeaders() }),
+      request<{ hunts: HuntHistoryItem[] }>(`/api/hunts/history?limit=${limit}`),
   },
 
   osint: {
     get: (ip: string) =>
-      request<OsintResult>(`/api/osint/${ip}`, { headers: authHeaders() }),
+      request<OsintResult>(`/api/osint/${ip}`),
 
     startInvestigation: async (target: string, usecase: string = 'passive'): Promise<OsintJob> => {
-      const r = await fetch('/api/osint/investigate', {
+      const r = await apiFetch('/api/osint/investigate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target, usecase }),
       })
       if (!r.ok) throw new Error(await r.text())
@@ -1268,25 +1401,25 @@ export const api = {
     },
 
     getInvestigation: async (jobId: string): Promise<OsintInvestigationDetail> => {
-      const r = await fetch(`/api/osint/investigate/${encodeURIComponent(jobId)}`, { headers: authHeaders() })
+      const r = await apiFetch(`/api/osint/investigate/${encodeURIComponent(jobId)}`)
       if (!r.ok) throw new Error(await r.text())
       return r.json()
     },
 
     listInvestigations: async (): Promise<{ investigations: OsintJob[] }> => {
-      const r = await fetch('/api/osint/investigations', { headers: authHeaders() })
+      const r = await apiFetch('/api/osint/investigations')
       if (!r.ok) throw new Error(await r.text())
       return r.json()
     },
 
     cancelInvestigation: async (jobId: string): Promise<void> => {
-      await fetch(`/api/osint/investigate/${encodeURIComponent(jobId)}`, { method: 'DELETE', headers: authHeaders() })
+      await apiFetch(`/api/osint/investigate/${encodeURIComponent(jobId)}`, { method: 'DELETE' })
     },
 
     runDnsTwist: async (domain: string): Promise<{ domain: string; lookalikes: DnsTwistLookalike[] }> => {
-      const r = await fetch('/api/osint/dnstwist', {
+      const r = await apiFetch('/api/osint/dnstwist', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ domain }),
       })
       if (!r.ok) throw new Error(await r.text())
@@ -1296,23 +1429,17 @@ export const api = {
 
   intel: {
     iocHits: async (limit = 200): Promise<IocHit[]> => {
-      const res = await fetch(`${BASE}/api/intel/ioc-hits?limit=${limit}`, {
-        headers: authHeaders(),
-      });
+      const res = await apiFetch(`/api/intel/ioc-hits?limit=${limit}`);
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     },
     feeds: async (): Promise<FeedStatus[]> => {
-      const res = await fetch(`${BASE}/api/intel/feeds`, {
-        headers: authHeaders(),
-      });
+      const res = await apiFetch('/api/intel/feeds');
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     },
     mispEvents: async (limit = 50): Promise<MispIoc[]> => {
-      const res = await fetch(`${BASE}/api/intel/misp-events?limit=${limit}`, {
-        headers: authHeaders(),
-      });
+      const res = await apiFetch(`/api/intel/misp-events?limit=${limit}`);
       if (!res.ok) return [];
       return res.json();
     },
@@ -1420,17 +1547,6 @@ export const api = {
         { method: 'POST' },
       ),
   },
-}
-
-// Phase 4: direct graph helpers (bypass /api prefix — backend graph routes at /graph)
-export async function getGraph(): Promise<Phase4GraphResponse> {
-  const r = await fetch(`${BASE}/graph`, { headers: authHeaders() })
-  return r.json()
-}
-
-export async function getGraphCorrelate(eventId: string): Promise<any> {
-  const r = await fetch(`${BASE}/graph/correlate?event_id=${encodeURIComponent(eventId)}`, { headers: authHeaders() })
-  return r.json()
 }
 
 // --- Phase 9: Intelligence & Analyst Augmentation ---
@@ -1630,9 +1746,9 @@ export interface DispatchResult {
 }
 
 export async function dispatchRecommendation(id: string): Promise<DispatchResult> {
-  const res = await fetch(`/api/recommendations/${encodeURIComponent(id)}/dispatch`, {
+  const res = await apiFetch(`/api/recommendations/${encodeURIComponent(id)}/dispatch`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json' },
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
@@ -1642,9 +1758,9 @@ export async function dispatchRecommendation(id: string): Promise<DispatchResult
 }
 
 export async function score(request: ScoreRequest): Promise<ScoreResponse> {
-  const resp = await fetch('/api/score', {
+  const resp = await apiFetch('/api/score', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
   });
   if (!resp.ok) throw new Error(`score: HTTP ${resp.status}`);
@@ -1652,15 +1768,15 @@ export async function score(request: ScoreRequest): Promise<ScoreResponse> {
 }
 
 export async function topThreats(limit = 10): Promise<TopThreatsResponse> {
-  const resp = await fetch(`/api/top-threats?limit=${limit}`, { headers: authHeaders() });
+  const resp = await apiFetch(`/api/top-threats?limit=${limit}`);
   if (!resp.ok) throw new Error(`topThreats: HTTP ${resp.status}`);
   return resp.json();
 }
 
 export async function explain(request: ExplainRequest): Promise<ExplainResponse> {
-  const resp = await fetch('/api/explain', {
+  const resp = await apiFetch('/api/explain', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
   });
   if (!resp.ok) throw new Error(`explain: HTTP ${resp.status}`);
@@ -1672,9 +1788,9 @@ export async function saveInvestigation(
   graphSnapshot: Record<string, unknown>,
   metadata: Record<string, unknown> = {},
 ): Promise<SavedInvestigation> {
-  const resp = await fetch('/api/investigations/saved', {
+  const resp = await apiFetch('/api/investigations/saved', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       detection_id: detectionId,
       graph_snapshot: graphSnapshot,

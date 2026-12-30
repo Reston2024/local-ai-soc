@@ -1,6 +1,26 @@
 <script lang="ts">
-  import { api } from '../lib/api.ts'
+  import { api, clearApiToken } from '../lib/api.ts'
   import type { Operator, OperatorCreateResponse, OperatorRotateResponse, ModelStatus } from '../lib/api.ts'
+
+  interface Props {
+    isSignedIn?: boolean
+    onSignIn?: () => void
+    onSignOut?: () => void
+  }
+
+  let {
+    isSignedIn = false,
+    onSignIn,
+    onSignOut,
+  }: Props = $props()
+
+  function handleSignOut() {
+    if (onSignOut) {
+      onSignOut()
+    } else {
+      clearApiToken()
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Tab state
@@ -160,6 +180,14 @@
       </svg>
       <h1>Settings</h1>
     </div>
+    <div class="header-actions">
+      {#if isSignedIn}
+        <button type="button" class="btn btn-sm" onclick={() => onSignIn?.()}>Switch API Key</button>
+        <button type="button" class="btn btn-sm btn-warning" onclick={handleSignOut}>Sign Out</button>
+      {:else}
+        <button type="button" class="btn btn-sm btn-primary" onclick={() => onSignIn?.()}>Sign In</button>
+      {/if}
+    </div>
   </div>
 
   <!-- Tab bar -->
@@ -180,6 +208,28 @@
     <!-- Operators tab                                                       -->
     <!-- ------------------------------------------------------------------ -->
     {#if activeTab === 'operators'}
+
+      <!-- Current Operator Session -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Operator Session</h2>
+          <div class="actions">
+            {#if isSignedIn}
+              <button type="button" class="btn btn-sm" onclick={() => onSignIn?.()}>Switch Key</button>
+              <button type="button" class="btn btn-sm btn-warning" onclick={handleSignOut}>Sign Out</button>
+            {:else}
+              <button type="button" class="btn btn-sm btn-primary" onclick={() => onSignIn?.()}>Sign In</button>
+            {/if}
+          </div>
+        </div>
+        <p class="muted">
+          {#if isSignedIn}
+            Signed in with an API key stored in this tab's <code>sessionStorage</code>. Sign out clears the key and any in-memory TOTP code.
+          {:else}
+            No API key set in <code>sessionStorage</code>. Sign in with an operator key, or rely on loopback <code>DEV_AUTH_BYPASS</code> in local development.
+          {/if}
+        </p>
+      </div>
 
       <!-- Create operator form -->
       <div class="card">
@@ -357,6 +407,7 @@
   .view-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
   .header-left { display: flex; align-items: center; gap: 10px; }
   .header-left h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
 
   /* Tab bar */
   .tab-bar { display: flex; border-bottom: 1px solid var(--border); background: var(--bg-secondary); flex-shrink: 0; }
