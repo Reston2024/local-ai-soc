@@ -7,7 +7,6 @@
    * so admin, analyst, and viewer roles all succeed.
    */
   import {
-    clearApiToken,
     getApiToken,
     probeAuth,
     setApiToken,
@@ -83,7 +82,7 @@
     }
   })
 
-  // Escape key closes modal when idle
+  // Escape key closes modal when focus is outside the dialog
   $effect(() => {
     if (!open) return
     function onKeyDown(e: KeyboardEvent) {
@@ -95,6 +94,14 @@
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   })
+
+  function handleDialogKeyDown(e: KeyboardEvent) {
+    e.stopPropagation()
+    if (e.key === 'Escape' && !submitting) {
+      e.preventDefault()
+      onClose()
+    }
+  }
 
   function handleTotpInput(e: Event) {
     const target = e.currentTarget as HTMLInputElement
@@ -121,32 +128,31 @@
       return
     }
 
+    const candidateTotp = showTotp && cleanedTotp.length === 6 ? cleanedTotp : null
+
     submitting = true
     errorMessage = ''
 
     try {
-      setApiToken(trimmedKey)
-      setTotpCode(showTotp && cleanedTotp.length === 6 ? cleanedTotp : null)
-
-      const result = await probeAuth()
+      const result = await probeAuth(trimmedKey, candidateTotp)
       if (result.ok) {
+        setApiToken(trimmedKey)
+        setTotpCode(candidateTotp)
         onSuccess()
         return
       }
 
       if (result.status === 401 && result.totpRequired) {
-        // Preserve entered API key, reveal 6-digit X-TOTP-Code input, and keep modal open
+        // Preserve entered API key in $state, reveal 6-digit X-TOTP-Code input, and keep modal open
         showTotp = true
         totpCode = ''
-        setTotpCode(null)
         errorMessage = result.message || 'TOTP code required (X-TOTP-Code header)'
         requestAnimationFrame(() => totpInputEl?.focus())
         return
       }
 
       if (result.status === 401) {
-        // Generic invalid-key 401: clear bad token from sessionStorage, keep modal open
-        clearApiToken()
+        // Generic invalid-key 401: sessionStorage was never mutated; preserve any existing session
         errorMessage =
           result.message && result.message !== 'Unauthorized'
             ? result.message
@@ -175,7 +181,7 @@
       aria-labelledby="signin-modal-title"
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
+      onkeydown={handleDialogKeyDown}
     >
       <div class="signin-header">
         <div class="signin-title-row">

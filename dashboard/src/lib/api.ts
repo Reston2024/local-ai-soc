@@ -827,17 +827,31 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   })
   if (res.status === 401 && path.startsWith('/api/')) {
     const bodyText = await res.clone().text().catch(() => '')
-    notifyAuthRequired(parse401Detail(bodyText))
+    const detail = parse401Detail(bodyText)
+    if (detail.totpRequired) {
+      _totpCode = null
+    }
+    notifyAuthRequired(detail)
   }
   return res
 }
 
-/** Probes current credentials against GET /api/events?page=1&page_size=1 (accessible to
- *  admin, analyst, and viewer roles) without triggering global onAuthRequired recursion. */
-export async function probeAuth(): Promise<AuthProbeResult> {
+/** Probes candidate or current credentials against GET /api/events?page=1&page_size=1
+ *  (accessible to admin, analyst, and viewer roles) without mutating sessionStorage
+ *  or _totpCode and without triggering global onAuthRequired recursion. */
+export async function probeAuth(token?: string, totp?: string | null): Promise<AuthProbeResult> {
+  const headers: Record<string, string> = {}
+  if (token !== undefined) {
+    const trimmedToken = token.trim()
+    if (trimmedToken) headers['Authorization'] = `Bearer ${trimmedToken}`
+    const trimmedTotp = totp?.trim() ?? ''
+    if (trimmedTotp) headers['X-TOTP-Code'] = trimmedTotp
+  } else {
+    Object.assign(headers, authHeaders())
+  }
   try {
     const res = await fetch(`${BASE}/api/events?page=1&page_size=1`, {
-      headers: authHeaders(),
+      headers,
     })
     if (res.ok) return { ok: true }
     const bodyText = await res.text().catch(() => '')
