@@ -213,7 +213,7 @@
       pathCollection.edges().addClass('attack-path-edge')
       attackPathActive = true
       if (showPathOnly) {
-        cy!.elements().not(pathCollection).hide()
+        ;(cy!.elements().not(pathCollection) as any).hide()
       }
       pathCollection.nodes().animate(
         { style: { 'border-width': 4, 'border-color': '#f85149' } },
@@ -224,7 +224,7 @@
 
   function clearAttackPath() {
     cy!.elements().removeClass('attack-path-node attack-path-edge')
-    cy!.elements().show()
+    ;(cy!.elements() as any).show()
     pathSource = null
     pathTarget = null
     attackPathActive = false
@@ -347,12 +347,29 @@
       padding: 40, nodeSeparation: 75 } as any).run()
   }
 
+  function handleCyNodeTap(e: Event) {
+    const { entity, nodeId, prevSource } = (e as CustomEvent).detail
+    selectedEntity = entity
+    if (!prevSource) { pathSource = nodeId }
+    else if (prevSource !== nodeId) { pathTarget = nodeId }
+  }
+
+  function handleCyBgTap() {
+    selectedEntity = null
+  }
+
   onMount(() => {
+    container?.addEventListener('cynodetap', handleCyNodeTap)
+    container?.addEventListener('cybgtap', handleCyBgTap)
     initCy()
     loadEntities()
   })
 
-  onDestroy(() => { cy?.destroy() })
+  onDestroy(() => {
+    container?.removeEventListener('cynodetap', handleCyNodeTap)
+    container?.removeEventListener('cybgtap', handleCyBgTap)
+    cy?.destroy()
+  })
 </script>
 
 <div class="view">
@@ -367,7 +384,7 @@
       </select>
       <label>
         Depth
-        <select bind:value={depth} onchange={() => selectedEntity && loadSubgraph(selectedEntity.id)}>
+        <select bind:value={depth} onchange={() => selectedEntity?.id && loadSubgraph(selectedEntity.id)}>
           <option value={1}>1-hop</option>
           <option value={2}>2-hop</option>
           <option value={3}>3-hop</option>
@@ -378,7 +395,7 @@
         <button class="btn btn-danger" onclick={clearAttackPath}>Clear Path</button>
         <label class="toggle">
           <input type="checkbox" bind:checked={showPathOnly}
-            onchange={() => showPathOnly ? cy?.elements().not('.attack-path-node, .attack-path-edge').hide() : cy?.elements().show()} />
+            onchange={() => showPathOnly ? (cy?.elements().not('.attack-path-node, .attack-path-edge') as any)?.hide() : (cy?.elements() as any)?.show()} />
           Path only
         </label>
       {/if}
@@ -393,15 +410,7 @@
   {/if}
 
   <div class="graph-body">
-    <div class="cy-container" bind:this={container}
-      oncynodetap={(e: any) => {
-        const { entity, nodeId, prevSource } = e.detail
-        selectedEntity = entity
-        if (!prevSource) { pathSource = nodeId }
-        else if (prevSource !== nodeId) { pathTarget = nodeId }
-      }}
-      oncybgtap={() => { selectedEntity = null }}
-    >
+    <div class="cy-container" bind:this={container}>
       {#if loading}<div class="overlay">Loading graph…</div>{/if}
       {#if !loading && entities.length === 0}
         <div class="overlay">No entities yet. Ingest events to populate the graph.</div>

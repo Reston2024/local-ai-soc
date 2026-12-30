@@ -5,11 +5,12 @@ Wraps sqlite3.Connection directly (same pattern as IocStore, AttackStore, CARSto
 All methods are synchronous; callers wrap in asyncio.to_thread().
 """
 from __future__ import annotations
+
 import json
 import sqlite3
 from datetime import datetime, timezone
-from uuid import uuid4
 from typing import Optional
+from uuid import uuid4
 
 from backend.stores.sqlite_store import conn_lock
 
@@ -144,17 +145,17 @@ class OsintInvestigationStore:
         now = _now()
         rows = [
             (
-                l["investigation_id"],
-                l["seed_domain"],
-                l.get("fuzzer"),
-                l["lookalike_domain"],
-                l.get("dns_a"),
-                l.get("dns_mx"),
-                l.get("whois_registrar"),
-                l.get("whois_created"),
+                item["investigation_id"],
+                item["seed_domain"],
+                item.get("fuzzer"),
+                item["lookalike_domain"],
+                item.get("dns_a"),
+                item.get("dns_mx"),
+                item.get("whois_registrar"),
+                item.get("whois_created"),
                 now,
             )
-            for l in lookalikes
+            for item in lookalikes
         ]
         with conn_lock(self._conn):
             self._conn.executemany(

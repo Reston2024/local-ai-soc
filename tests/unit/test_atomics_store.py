@@ -4,13 +4,15 @@ P40-T01: DDL, bulk_insert, atomic_count, idempotent seed, validation persistence
 All stubs SKIP RED until Plan 02 implements AtomicsStore.
 """
 from __future__ import annotations
+
 import sqlite3
+
 import pytest
 
 pytestmark = pytest.mark.unit
 
 try:
-    from backend.services.atomics.atomics_store import AtomicsStore, seed_atomics
+    from backend.services.atomics.atomics_store import AtomicsStore, seed_atomics  # noqa: F401
     _AVAILABLE = True
 except ImportError:
     _AVAILABLE = False

@@ -1,9 +1,8 @@
 """Phase 40: ATT&CK coverage API tests."""
-import pytest
 from backend.api.coverage import (
-    _build_playbook_coverage,
     _PRIORITY_TECHNIQUES,
     _T_PATTERN,
+    _build_playbook_coverage,
 )
 
 

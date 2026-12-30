@@ -95,7 +95,7 @@
               'font-size': '10px',
               'text-valign': 'bottom',
               'text-halign': 'center',
-              'text-margin-y': '4px',
+              'text-margin-y': 4,
               'width': 36,
               'height': 36,
               'border-width': (el: any) => el.data('severity') === 'critical' ? 3 : 1,

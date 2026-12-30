@@ -8,15 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import tempfile
 import os
-from pathlib import Path
-from unittest.mock import MagicMock, patch, AsyncMock
-
-import pytest
-
-from backend.models.provenance import IngestProvenanceRecord
-
+import tempfile
+from unittest.mock import AsyncMock, MagicMock
 
 # ---------------------------------------------------------------------------
 # Task 1 tests: SQLiteStore DDL and methods
@@ -118,8 +112,8 @@ def test_ingest_provenance_written():
     stores.duckdb.fetch_all = fake_fetch_all
     stores.duckdb.execute_write = fake_execute_write
 
-    # Chroma add_documents_async is a no-op
-    stores.chroma.add_documents_async = AsyncMock(return_value=None)
+    # Vector store add_documents_async is a no-op
+    stores.vectors.add_documents_async = AsyncMock(return_value=None)
 
     # Ollama embed_batch returns empty (skip embedding)
     ollama = MagicMock()
@@ -206,7 +200,7 @@ def test_ingest_provenance_failure_nonfatal():
 
     stores.duckdb.fetch_all = fake_fetch_all
     stores.duckdb.execute_write = fake_execute_write
-    stores.chroma.add_documents_async = AsyncMock(return_value=None)
+    stores.vectors.add_documents_async = AsyncMock(return_value=None)
 
     ollama = MagicMock()
     ollama.embed_batch = AsyncMock(return_value=[])

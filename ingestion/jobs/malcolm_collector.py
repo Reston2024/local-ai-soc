@@ -8,19 +8,22 @@ Mirrors the FirewallCollector pattern:
 - Ingest via IngestionLoader.ingest_events()
 - status() method returns dict matching FirewallCollector.status() shape
 
-OpenSearch HTTP calls use httpx with verify=False (intentional — Malcolm uses self-signed TLS).
-Do NOT use opensearch-py — httpx is already a project dependency.
+OpenSearch and Ubuntu normalizer HTTP calls use httpx with fail-closed TLS
+verification via ``backend.core.tls.resolve_tls_verify`` (supporting custom CA
+bundles via ``INTERNAL_CA_BUNDLE``). Do NOT use opensearch-py — httpx is already
+a project dependency.
 """
 from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import httpx
 
 from backend.core.logging import get_logger
+from backend.core.tls import resolve_tls_verify
 from backend.models.event import NormalizedEvent
 
 log = get_logger(__name__)
@@ -44,11 +47,13 @@ class MalcolmCollector:
         loader=None,
         sqlite_store=None,
         interval_sec: int = 30,
-        opensearch_url: str = "https://192.168.1.22:9200",
+        opensearch_url: str = "https://malcolm.local:9200",
         opensearch_user: str = "malcolm_internal",
         opensearch_pass: str = "",
-        verify_ssl: bool = False,
+        verify_ssl: bool | str = True,
         ubuntu_normalizer_url: str = "",   # Phase 31: empty = disabled
+        ubuntu_normalizer_verify_ssl: bool | str = True,
+        allow_plaintext_lan: bool = False,
     ) -> None:
         self._loader = loader
         self._sqlite = sqlite_store
@@ -56,8 +61,40 @@ class MalcolmCollector:
         self._interval_sec = interval_sec  # alias for tests
         self._url = opensearch_url.rstrip("/")
         self._auth = (opensearch_user, opensearch_pass)
-        self._verify_ssl = verify_ssl
+        if isinstance(verify_ssl, str):
+            self._verify_ssl: bool | str = resolve_tls_verify(
+                self._url,
+                True,
+                "malcolm_opensearch",
+                ca_bundle=verify_ssl,
+                allow_plaintext_lan=allow_plaintext_lan,
+            )
+        else:
+            self._verify_ssl = resolve_tls_verify(
+                self._url,
+                verify_ssl,
+                "malcolm_opensearch",
+                allow_plaintext_lan=allow_plaintext_lan,
+            )
         self._ubuntu_normalizer_url = ubuntu_normalizer_url.rstrip("/")
+        if self._ubuntu_normalizer_url:
+            if isinstance(ubuntu_normalizer_verify_ssl, str):
+                self._ubuntu_normalizer_verify_ssl: bool | str = resolve_tls_verify(
+                    self._ubuntu_normalizer_url,
+                    True,
+                    "ubuntu_normalizer",
+                    ca_bundle=ubuntu_normalizer_verify_ssl,
+                    allow_plaintext_lan=allow_plaintext_lan,
+                )
+            else:
+                self._ubuntu_normalizer_verify_ssl = resolve_tls_verify(
+                    self._ubuntu_normalizer_url,
+                    ubuntu_normalizer_verify_ssl,
+                    "ubuntu_normalizer",
+                    allow_plaintext_lan=allow_plaintext_lan,
+                )
+        else:
+            self._ubuntu_normalizer_verify_ssl = ubuntu_normalizer_verify_ssl
         self._ubuntu_ingested: int = 0
         self._consecutive_failures: int = 0
         self._running: bool = False
@@ -758,7 +795,11 @@ class MalcolmCollector:
             dst_port=int(p) if (p := (doc.get("destination") or {}).get("port")) else None,
             tls_version=tls_obj.get("version") or zeek_ssl.get("version"),
             tls_ja3=(tls_obj.get("client") or {}).get("ja3") or doc.get("tls.client.ja3"),
-            tls_sni=zeek_ssl.get("server_name") or doc.get("zeek.ssl.server_name") or (tls_obj.get("client") or {}).get("server_name"),
+            tls_sni=(
+                zeek_ssl.get("server_name")
+                or doc.get("zeek.ssl.server_name")
+                or (tls_obj.get("client") or {}).get("server_name")
+            ),
             tls_cert_subject=(tls_obj.get("server") or {}).get("subject") or zeek_ssl.get("subject"),
         )
 
@@ -1207,7 +1248,11 @@ class MalcolmCollector:
         smtp_from = zeek_smtp.get("from") or doc.get("zeek.smtp.from")
         smtp_subject = zeek_smtp.get("subject") or doc.get("zeek.smtp.subject")
         smtp_to_raw = zeek_smtp.get("to") or doc.get("zeek.smtp.to")
-        smtp_to = json.dumps(smtp_to_raw) if isinstance(smtp_to_raw, list) else str(smtp_to_raw) if smtp_to_raw else None
+        smtp_to = (
+            json.dumps(smtp_to_raw)
+            if isinstance(smtp_to_raw, list)
+            else str(smtp_to_raw) if smtp_to_raw else None
+        )
         raw_ts = doc.get("@timestamp", "")
         try:
             ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
@@ -1304,7 +1349,11 @@ class MalcolmCollector:
         url = f"{self._ubuntu_normalizer_url}/normalized/latest"
         try:
             response = await asyncio.to_thread(
-                lambda: httpx.get(url, timeout=10.0)
+                lambda: httpx.get(
+                    url,
+                    verify=self._ubuntu_normalizer_verify_ssl,
+                    timeout=10.0,
+                )
             )
             response.raise_for_status()
         except Exception as exc:

@@ -1495,7 +1495,8 @@ class SQLiteStore:
     ) -> list[dict]:
         """Return chat messages for an investigation, oldest first."""
         rows = self._conn.execute(
-            "SELECT id, investigation_id, role, content, created_at FROM chat_messages WHERE investigation_id = ? ORDER BY created_at ASC LIMIT ?",
+            "SELECT id, investigation_id, role, content, created_at "
+            "FROM chat_messages WHERE investigation_id = ? ORDER BY created_at ASC LIMIT ?",
             (investigation_id, limit),
         ).fetchall()
         return [
@@ -1791,34 +1792,6 @@ class SQLiteStore:
             (secret, operator_id),
         )
         self._conn.commit()
-
-    def bootstrap_admin_if_empty(self, auth_token: str) -> None:
-        """Seed a legacy 'admin' operator if the operators table is empty.
-
-        Called once at startup.  Idempotent — no-op when operators already exist.
-        The hashed_key is derived from auth_token so existing tokens continue to
-        work transparently.
-        """
-        from backend.core.operator_utils import hash_api_key, key_prefix as _key_prefix
-
-        count = self._conn.execute("SELECT COUNT(*) FROM operators").fetchone()[0]
-        if count > 0:
-            return
-
-        import uuid
-        oid = str(uuid.uuid4())
-        hashed = hash_api_key(auth_token)
-        prefix = _key_prefix(auth_token)
-        self._conn.execute(
-            """
-            INSERT INTO operators
-                (operator_id, username, hashed_key, key_prefix, role, is_active, created_at)
-            VALUES (?, 'admin', ?, ?, 'admin', 1, ?)
-            """,
-            (oid, hashed, prefix, _now_iso()),
-        )
-        self._conn.commit()
-        log.info("Bootstrapped legacy admin operator", operator_id=oid)
 
     # ------------------------------------------------------------------
     # Ingest provenance

@@ -74,7 +74,6 @@ async def _compute_llm_kpis(duckdb_store) -> tuple[dict[str, float], int, float]
     Returns empty defaults if the table does not yet exist or has no rows.
     """
     try:
-        import duckdb as _duckdb
         rows = await duckdb_store.fetch_all(
             """SELECT model,
                       AVG(latency_ms)                              AS avg_latency,

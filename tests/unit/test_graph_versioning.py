@@ -10,10 +10,8 @@ All tests are skipped (wave-0 stubs) and will be activated in plan 26-05.
 """
 
 import sqlite3
-from pathlib import Path
 
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Helpers (mirroring test_graph_api.py _build_app pattern)
@@ -23,7 +21,9 @@ from backend.stores.sqlite_store import SQLiteStore
 def _build_app(tmp_path):
     """Build a TestClient backed by a real SQLiteStore (mirrors test_graph_api.py)."""
     from unittest.mock import AsyncMock, MagicMock
+
     from fastapi.testclient import TestClient
+
     from backend.core.auth import verify_token
     from backend.core.deps import Stores
     from backend.core.rbac import OperatorContext
@@ -34,13 +34,13 @@ def _build_app(tmp_path):
     duckdb.fetch_df = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value={
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value={
         "ids": [[]], "distances": [[]], "documents": [[]], "metadatas": [[]]
     })
 
     sqlite = SQLiteStore(str(tmp_path))
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
     app = create_app()
     app.state.stores = stores

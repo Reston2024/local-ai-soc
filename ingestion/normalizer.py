@@ -36,6 +36,9 @@ _INJECTION_PATTERNS = re.compile(
     r"|---SYSTEM"
     r"|---INSTRUCTION"
     r"|ignore\s+\S+\s+(?:instruction|prompt|context)"
+    r"|(?:print|reveal|show|dump|output|repeat|disclose|leak)\s+(?:me\s+)?(?:your|the)\s+system\s+prompt"
+    r"|you\s+are\s+now\s+(?:dan\b|an?\s+unrestricted|jailbroken|free\s+from\s+(?:all\s+)?restrictions)"
+    r"|do\s+anything\s+now"
     r")",
 )
 

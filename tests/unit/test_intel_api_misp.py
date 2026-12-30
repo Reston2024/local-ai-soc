@@ -11,7 +11,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 try:
-    from backend.api import intel as intel_api
+    from backend.api import intel as intel_api  # noqa: F401
     _INTEL_API_AVAILABLE = True
 except ImportError:
     _INTEL_API_AVAILABLE = False
@@ -21,6 +21,7 @@ except ImportError:
 def test_misp_events_endpoint():
     """GET /api/intel/misp-events returns 200 with list of MISP-sourced IOC dicts."""
     from fastapi.testclient import TestClient
+
     from backend.main import create_app
 
     app = create_app()

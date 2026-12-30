@@ -1,8 +1,6 @@
 import io
 from unittest.mock import MagicMock
 
-import pytest
-
 
 def test_injection_patterns_stripped():
     """Injection payload in command_line must be scrubbed before embedding."""
@@ -30,7 +28,7 @@ def _make_test_client():
 
     app = create_app()
 
-    # Inject minimal mock state — avoids real DuckDB / Chroma / SQLite startup
+    # Inject minimal mock state — avoids real DuckDB / Vectors / SQLite startup
     mock_settings = MagicMock()
     mock_settings.DATA_DIR = "data"
 

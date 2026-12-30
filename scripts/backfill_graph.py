@@ -18,11 +18,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import duckdb
-from backend.core.config import settings
-from backend.stores.sqlite_store import SQLiteStore
-from backend.models.event import NormalizedEvent
-from ingestion.entity_extractor import extract_entities_and_edges, extract_perimeter_entities
+import duckdb  # noqa: E402
+
+from backend.core.config import settings  # noqa: E402
+from backend.models.event import NormalizedEvent  # noqa: E402
+from backend.stores.sqlite_store import SQLiteStore  # noqa: E402
+from ingestion.entity_extractor import extract_entities_and_edges, extract_perimeter_entities  # noqa: E402
 
 
 def main() -> None:

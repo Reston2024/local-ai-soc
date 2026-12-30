@@ -1,6 +1,7 @@
 """Wave 0 TDD stubs for OsintInvestigationStore methods (Plan 51-02)."""
-import pytest
 import sqlite3
+
+import pytest
 
 _STORE_AVAILABLE = False
 try:
@@ -73,7 +74,10 @@ def test_bulk_query_ioc_cache_returns_matches(mem_store):
             created_at TEXT, updated_at TEXT, PRIMARY KEY (ioc_value, ioc_type)
         )
     """)
-    conn.execute("INSERT INTO ioc_store VALUES ('evil.com','domain',80,'feodo',NULL,NULL,'active','2026-01-01','2026-01-01')")
+    conn.execute(
+        "INSERT INTO ioc_store VALUES "
+        "('evil.com','domain',80,'feodo',NULL,NULL,'active','2026-01-01','2026-01-01')"
+    )
     conn.commit()
     hits = mem_store.bulk_query_ioc_cache(["evil.com", "good.com"])
     values = [h["value"] for h in hits]

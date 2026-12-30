@@ -22,7 +22,6 @@ from fastapi.testclient import TestClient
 from backend.api.playbooks import router, runs_router
 from backend.stores.sqlite_store import SQLiteStore
 
-
 # ---------------------------------------------------------------------------
 # App + client fixture
 # ---------------------------------------------------------------------------

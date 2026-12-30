@@ -10,7 +10,6 @@ Returns the Stores container so callers can reference it for workers/collectors.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from backend.core.config import Settings
@@ -26,9 +25,9 @@ from backend.services.intel.feed_sync import (
 )
 from backend.services.intel.ioc_store import IocStore
 from backend.services.ollama_client import OllamaClient
-from backend.stores.chroma_store import ChromaStore
 from backend.stores.duckdb_store import DuckDBStore
 from backend.stores.sqlite_store import SQLiteStore
+from backend.stores.vector_store import DuckDBVectorStore
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -82,8 +81,8 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
 
     Startup order:
       1. DuckDB — start write worker FIRST, then initialise schema
-      2. Chroma — default collections + feedback_verdicts
-      3. SQLite — admin bootstrap + playbook seeding
+      2. Vector store — embedded DuckDB (soc_evidence + feedback_verdicts)
+      3. SQLite — playbook seeding
       4. Stores container
       5. OllamaClient + model digest verification
       6. IocStore + feed workers (Phase 33)
@@ -108,33 +107,25 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     await duckdb_store.initialise_schema()
 
     # ------------------------------------------------------------------
-    # 2. Chroma store
+    # 2. Embedded DuckDB vector store
     # ------------------------------------------------------------------
-    chroma_store = ChromaStore(
-        data_dir=settings.DATA_DIR,
-        chroma_url=settings.CHROMA_URL,
-        chroma_token=settings.CHROMA_TOKEN,
-    )
-    await chroma_store.initialise_default_collections(embed_model=settings.OLLAMA_EMBED_MODEL)
+    vector_store = DuckDBVectorStore(data_dir=settings.DATA_DIR)
+    await vector_store.initialise_default_collections(embed_model=settings.OLLAMA_EMBED_MODEL)
 
     # Phase 44: feedback_verdicts collection for k-NN similar incident retrieval
     try:
-        await chroma_store.get_or_create_collection_async(
+        await vector_store.get_or_create_collection_async(
             "feedback_verdicts",
-            metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "hnsw:space": "cosine"},
+            metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "distance_metric": "cosine"},
         )
-        log.info("feedback_verdicts Chroma collection ready (Phase 44)")
+        log.info("feedback_verdicts vector collection ready (Phase 44)")
     except Exception as exc:
-        log.warning("feedback_verdicts Chroma collection init failed (non-fatal): %s", exc)
+        log.warning("feedback_verdicts vector collection init failed (non-fatal): %s", exc)
 
     # ------------------------------------------------------------------
     # 3. SQLite store
     # ------------------------------------------------------------------
     sqlite_store = SQLiteStore(data_dir=settings.DATA_DIR)
-
-    # Bootstrap legacy admin operator if operators table is empty
-    sqlite_store.bootstrap_admin_if_empty(auth_token=settings.AUTH_TOKEN)
-    log.info("Operator bootstrap complete")
 
     # Seed built-in playbooks (idempotent — no-op if already seeded)
     try:
@@ -148,7 +139,7 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # ------------------------------------------------------------------
     stores = Stores(
         duckdb=duckdb_store,
-        chroma=chroma_store,
+        vectors=vector_store,
         sqlite=sqlite_store,
     )
 
@@ -196,21 +187,30 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     feodo_worker = FeodoWorker(ioc_store, sqlite_store._conn, duckdb_store=duckdb_store)
     cisa_kev_worker = CisaKevWorker(ioc_store, sqlite_store._conn, duckdb_store=duckdb_store)
     threatfox_worker = ThreatFoxWorker(ioc_store, sqlite_store._conn, duckdb_store=duckdb_store)
-    misp_worker = MispWorker(
-        ioc_store,
-        sqlite_store._conn,
-        interval_sec=settings.MISP_SYNC_INTERVAL_SEC,
-        duckdb_store=duckdb_store,
-        misp_url=settings.MISP_URL,
-        misp_key=settings.MISP_KEY,
-        misp_ssl=settings.MISP_SSL_VERIFY,
-        last_hours=settings.MISP_SYNC_LAST_HOURS,
-    )
-
     asyncio.ensure_future(feodo_worker.run())
     asyncio.ensure_future(cisa_kev_worker.run())
     asyncio.ensure_future(threatfox_worker.run())
     if settings.MISP_ENABLED:
+        from backend.core.tls import resolve_tls_verify
+
+        misp_verify = resolve_tls_verify(
+            settings.MISP_URL,
+            settings.MISP_SSL_VERIFY,
+            "misp",
+            ca_bundle=settings.INTERNAL_CA_BUNDLE,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
+        misp_worker = MispWorker(
+            ioc_store,
+            sqlite_store._conn,
+            interval_sec=settings.MISP_SYNC_INTERVAL_SEC,
+            duckdb_store=duckdb_store,
+            misp_url=settings.MISP_URL,
+            misp_key=settings.MISP_KEY,
+            misp_ssl=misp_verify,
+            last_hours=settings.MISP_SYNC_LAST_HOURS,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
         asyncio.create_task(misp_worker.run(), name="misp_worker")
         app.state._misp_feed_worker = misp_worker  # exposed for manual sync trigger
 
@@ -272,8 +272,9 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # 11. Phase 43: CorrelationEngine
     # ------------------------------------------------------------------
     try:
-        from detections.correlation_engine import CorrelationEngine as _CorrelationEngine
         from pathlib import Path as _CEPath
+
+        from detections.correlation_engine import CorrelationEngine as _CorrelationEngine
         _correlation_engine = _CorrelationEngine(stores=stores)
         app.state.correlation_engine = _correlation_engine
         app.state._correlation_engine_for_ingester = _correlation_engine
@@ -317,12 +318,28 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     _thehive_scheduler = None
     try:
         if settings.THEHIVE_ENABLED:
-            from apscheduler.schedulers.asyncio import AsyncIOScheduler as _AsyncIOScheduler
-            from backend.services.thehive_client import TheHiveClient as _TheHiveClient
-            from backend.services.thehive_sync import sync_thehive_closures, drain_pending_cases
-            from datetime import timedelta as _timedelta
             from datetime import datetime as _datetime
-            _thehive_client = _TheHiveClient(url=settings.THEHIVE_URL, api_key=settings.THEHIVE_API_KEY)
+            from datetime import timedelta as _timedelta
+
+            from apscheduler.schedulers.asyncio import AsyncIOScheduler as _AsyncIOScheduler
+
+            from backend.core.tls import resolve_tls_verify
+            from backend.services.thehive_client import TheHiveClient as _TheHiveClient
+            from backend.services.thehive_sync import drain_pending_cases, sync_thehive_closures
+
+            _thehive_verify = resolve_tls_verify(
+                settings.THEHIVE_URL,
+                settings.THEHIVE_SSL_VERIFY,
+                "thehive",
+                ca_bundle=settings.INTERNAL_CA_BUNDLE,
+                allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+            )
+            _thehive_client = _TheHiveClient(
+                url=settings.THEHIVE_URL,
+                api_key=settings.THEHIVE_API_KEY,
+                verify=_thehive_verify,
+                allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+            )
             app.state.thehive_client = _thehive_client
             _thehive_scheduler = _AsyncIOScheduler()
             _thehive_scheduler.add_job(
@@ -354,10 +371,8 @@ async def init_stores(app: "FastAPI", settings: Settings) -> Stores:
     # 15. Phase 53: Privacy blocklist store + worker + scan loop
     # ------------------------------------------------------------------
     try:
-        from backend.services.intel.privacy_blocklist import (
-            PrivacyBlocklistStore as _PrivacyBlocklistStore,
-            PrivacyWorker as _PrivacyWorker,
-        )
+        from backend.services.intel.privacy_blocklist import PrivacyBlocklistStore as _PrivacyBlocklistStore
+        from backend.services.intel.privacy_blocklist import PrivacyWorker as _PrivacyWorker
         if settings.PRIVACY_ENABLED:
             # Pass the db_path string so PrivacyBlocklistStore opens its own
             # dedicated connection — avoids WAL races on the shared sqlite_store

@@ -26,7 +26,7 @@ except ImportError:
 # AttackStore owns its own DDL — no need to import sqlite_store._DDL
 # But we keep this flag for consistency with other test files
 try:
-    from backend.stores.sqlite_store import _DDL as _SQLITE_DDL
+    from backend.stores.sqlite_store import _DDL as _SQLITE_DDL  # noqa: F401
     _DDL_AVAILABLE = True
 except ImportError:
     _DDL_AVAILABLE = False

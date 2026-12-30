@@ -39,8 +39,8 @@ async def test_status_endpoint():
     except ImportError:
         pytest.skip("App import pattern unclear — check backend/main.py")
 
-    # Verify the route is registered by checking app.routes
-    routes = [r.path for r in app.routes if hasattr(r, "path")]
+    # Verify the route is registered via the OpenAPI schema (FastAPI 0.170+ stores _IncludedRouter in app.routes)
+    routes = list(app.openapi()["paths"].keys())
     assert any("/api/settings/model-status" in r for r in routes), (
         f"Route /api/settings/model-status not found. Routes: {routes}"
     )

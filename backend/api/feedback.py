@@ -51,13 +51,13 @@ class SimilarCase(BaseModel):
 
 
 async def _async_ml_update(state, body: FeedbackRequest) -> None:
-    """Embed verdict in Chroma + call River learn_one — all non-fatal."""
+    """Embed verdict in vector store + call River learn_one — all non-fatal."""
     try:
         stores = getattr(state, "stores", None)
-        chroma = getattr(stores, "chroma", None) if stores else None
+        vectors = getattr(stores, "vectors", None) if stores else None
         ollama = getattr(state, "ollama", None)
 
-        if chroma and ollama:
+        if vectors and ollama:
             doc = f"{body.rule_name or body.rule_id or 'detection'} severity={body.severity}"
             try:
                 embedding = await ollama.embed(doc)
@@ -66,7 +66,7 @@ async def _async_ml_update(state, body: FeedbackRequest) -> None:
                 embedding = None
 
             if embedding:
-                await chroma.add_documents_async(
+                await vectors.add_documents_async(
                     collection_name=_FEEDBACK_COLLECTION,
                     ids=[body.detection_id],
                     documents=[doc],
@@ -83,7 +83,7 @@ async def _async_ml_update(state, body: FeedbackRequest) -> None:
                     ],
                 )
     except Exception as exc:
-        log.debug("feedback Chroma update failed (non-fatal): %s", exc)
+        log.debug("feedback vector update failed (non-fatal): %s", exc)
 
     try:
         classifier = getattr(state, "feedback_classifier", None)
@@ -106,7 +106,7 @@ async def _async_ml_update(state, body: FeedbackRequest) -> None:
 async def submit_feedback(request: Request, body: FeedbackRequest) -> JSONResponse:
     """Submit a TP/FP verdict for a detection.
 
-    Stores verdict in SQLite immediately. Chroma embed and River classifier
+    Stores verdict in SQLite immediately. Vector embed and River classifier
     update happen asynchronously and silently — analysts never see ML errors.
     """
     if body.verdict not in {"TP", "FP"}:
@@ -143,10 +143,10 @@ async def get_similar_cases(
     rule_id: str = Query(default=""),
     rule_name: str = Query(default=""),
 ) -> JSONResponse:
-    """Return top 3 similar confirmed incidents from Chroma feedback_verdicts.
+    """Return top 3 similar confirmed incidents from vector store feedback_verdicts.
 
     Skips self-match (the queried detection_id itself).
-    Returns empty list on any error (Chroma may be offline or collection empty).
+    Returns empty list on any error (vector store or Ollama may be offline or collection empty).
     """
     stores = request.app.state.stores
     ollama = request.app.state.ollama
@@ -158,7 +158,7 @@ async def get_similar_cases(
         if not embedding:
             return JSONResponse(content={"cases": []})
 
-        result = await stores.chroma.query_async(
+        result = await stores.vectors.query_async(
             collection_name=_FEEDBACK_COLLECTION,
             query_embeddings=[embedding],
             n_results=4,

@@ -6,7 +6,8 @@ Implementation added by Plan 50-02 (Wave 1).
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+
+from backend.core.tls import resolve_tls_verify
 
 # Module-level type map: MISP attribute type → ioc_store ioc_type
 MISP_TYPE_MAP: dict[str, str] = {
@@ -54,10 +55,33 @@ def _load_pymisp() -> None:
 class MispSyncService:
     """Synchronous PyMISP wrapper. Always call via asyncio.to_thread()."""
 
-    def __init__(self, url: str, key: str, ssl: bool = False) -> None:
+    def __init__(
+        self,
+        url: str,
+        key: str,
+        ssl: bool | str = True,
+        *,
+        ca_bundle: str = "",
+        allow_plaintext_lan: bool = False,
+    ) -> None:
         self._url = url
         self._key = key
-        self._ssl = ssl
+        if isinstance(ssl, str):
+            self._ssl: bool | str = resolve_tls_verify(
+                url,
+                True,
+                "misp",
+                ca_bundle=ssl,
+                allow_plaintext_lan=allow_plaintext_lan,
+            )
+        else:
+            self._ssl = resolve_tls_verify(
+                url,
+                ssl,
+                "misp",
+                ca_bundle=ca_bundle,
+                allow_plaintext_lan=allow_plaintext_lan,
+            )
         self._misp = None  # Lazy-init in fetch_ioc_attributes
 
     def fetch_ioc_attributes(

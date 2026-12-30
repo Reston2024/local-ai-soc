@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from math import floor
 
-
 # Feed base confidence scores (matching what feed_sync.py sets)
 _FEED_BASE_SCORES: dict[str, int] = {
     "feodo": 50,

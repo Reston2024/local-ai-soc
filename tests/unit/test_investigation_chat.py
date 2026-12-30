@@ -5,7 +5,6 @@ These tests are intentionally RED until plan 14-04 implements
 CHAT_MESSAGES_DDL and ChatMessage pydantic model.
 """
 
-import pytest
 
 try:
     from backend.api.chat import CHAT_MESSAGES_DDL, ChatMessage
@@ -66,6 +65,7 @@ def test_chat_message_model_fields():
 def test_llm_audit_logger_has_handler(tmp_path):
     """When setup_logging() is called, the llm_audit logger must have at least one configured file handler."""
     import logging
+
     import backend.core.logging as _logging_mod
 
     # Reset the initialization flag so setup_logging() runs fully

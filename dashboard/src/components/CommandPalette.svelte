@@ -111,13 +111,16 @@
       })
 
     // ── Actions (always shown) ───────────────────────────────────────────────
-    const actionItems: PaletteItem[] = [
+    const allActions: PaletteItem[] = [
       { id: 'action:triage',     type: 'action', label: 'Run AI Triage',          sublabel: 'Analyse all open detections', run: () => { onNavigate('overview');    onClose() } },
       { id: 'action:detections', type: 'action', label: 'Run Detection Engine',   sublabel: 'Re-scan events against rules', run: () => { onNavigate('detections');  onClose() } },
       { id: 'action:hunt',       type: 'action', label: 'Start a Threat Hunt',    sublabel: 'Open the hunting workbench',  run: () => { onNavigate('hunting');     onClose() } },
       { id: 'action:graph',      type: 'action', label: 'Open Attack Graph',      sublabel: 'Explore entity relationships',run: () => { onNavigate('graph');       onClose() } },
       { id: 'action:ingest',     type: 'action', label: 'Ingest Log Files',       sublabel: 'Upload EVTX / JSON / CSV',    run: () => { onNavigate('ingest');      onClose() } },
-    ].filter(a => !q || a.label.toLowerCase().includes(q) || (a.sublabel ?? '').toLowerCase().includes(q))
+    ]
+    const actionItems: PaletteItem[] = allActions.filter(
+      a => !q || a.label.toLowerCase().includes(q) || (a.sublabel ?? '').toLowerCase().includes(q)
+    )
 
     // ── Assemble groups (omit empty) ─────────────────────────────────────────
     const result: PaletteGroup[] = []

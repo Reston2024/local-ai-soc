@@ -48,7 +48,9 @@ class Playbook(BaseModel):
     created_at: str
     is_builtin: bool = False
     source: str = "custom"  # Phase 38+46: 'cisa'|'cert_sg'|'aws'|'microsoft'|'guardsight'|'community'|'custom'
-    category: str = ""  # Phase 46: malware|ransomware|phishing|identity|network|cloud|insider|supply_chain|web|endpoint|data_breach|ics_ot|vulnerability
+    # Phase 46 categories: malware|ransomware|phishing|identity|network|cloud|insider|
+    # supply_chain|web|endpoint|data_breach|ics_ot|vulnerability
+    category: str = ""
 
 
 class PlaybookCreate(BaseModel):

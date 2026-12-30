@@ -1,6 +1,4 @@
 """Phase 36: Tests for NormalizedEvent schema expansion and DuckDB sync."""
-import re
-import pytest
 from backend.models.event import NormalizedEvent
 
 

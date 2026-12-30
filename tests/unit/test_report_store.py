@@ -5,7 +5,6 @@ Uses an in-memory (tmp_path) SQLite database so tests are fully isolated
 and leave no files behind.
 """
 
-import tempfile
 from pathlib import Path
 
 import pytest

@@ -1,7 +1,9 @@
 """Unit tests for SpiderFootClient (Plan 51-02)."""
 from __future__ import annotations
-import pytest
+
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 # Guard import
 _SF_AVAILABLE = False

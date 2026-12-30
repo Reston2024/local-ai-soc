@@ -8,10 +8,8 @@ All methods are called via asyncio.to_thread() in production code.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from datetime import datetime, timezone
-from math import floor
 from typing import Optional
 
 from backend.stores.sqlite_store import conn_lock

@@ -1,5 +1,5 @@
 """Smoke tests for ECS field name additions to SIGMA_FIELD_MAP (Phase 20)."""
-from detections.field_map import SIGMA_FIELD_MAP, INTEGER_COLUMNS
+from detections.field_map import INTEGER_COLUMNS, SIGMA_FIELD_MAP
 
 
 def test_ecs_process_fields():

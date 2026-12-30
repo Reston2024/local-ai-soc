@@ -10,7 +10,7 @@ pytestmark = pytest.mark.unit
 
 
 def _build_app_with_real_sqlite(tmp_path):
-    """Build a TestClient with real SQLite store and mocked DuckDB/Chroma."""
+    """Build a TestClient with real SQLite store and mocked DuckDB/vector store."""
     from fastapi.testclient import TestClient
 
     from backend.core.auth import verify_token
@@ -26,13 +26,13 @@ def _build_app_with_real_sqlite(tmp_path):
     duckdb.fetch_df = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value={
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value={
         "ids": [[]], "distances": [[]], "documents": [[]], "metadatas": [[]]
     })
-    chroma.add_documents_async = AsyncMock(return_value=None)
+    vectors.add_documents_async = AsyncMock(return_value=None)
 
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
 
     app = create_app()
     app.state.stores = stores
@@ -131,9 +131,9 @@ class TestIngestEndpoints:
         resp = client.get("/api/ingest/jobs")
         assert resp.status_code in (200, 404, 422)
 
-    def test_ingest_upload_no_file(self, tmp_path):
+    def test_ingest_file_no_file(self, tmp_path):
         client, _, _ = _build_app_with_real_sqlite(tmp_path)
-        resp = client.post("/api/ingest/upload")
+        resp = client.post("/api/ingest/file")
         # Missing file should return validation error
         assert resp.status_code in (400, 422)
 
@@ -184,11 +184,13 @@ class TestHealthEndpointDetailed:
         duckdb = MagicMock()
         duckdb.fetch_all = AsyncMock(return_value=[(1,)])
         duckdb.health_check = MagicMock(return_value={"status": "ok"})
-        chroma = MagicMock()
+        vectors = MagicMock()
+        vectors.list_collections_async = AsyncMock(return_value=[])
+        vectors.mode = "embedded_duckdb"
         sqlite = MagicMock()
         sqlite.health_check = MagicMock(return_value={"status": "ok"})
 
-        stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+        stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
         app = create_app()
         app.state.stores = stores
         app.state.ollama = MagicMock()

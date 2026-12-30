@@ -20,9 +20,8 @@ from __future__ import annotations
 import gzip
 import hashlib
 import os
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
-
 
 _DEFAULT_ARCHIVE_ROOT = "/mnt/evidence"
 

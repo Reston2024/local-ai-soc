@@ -17,7 +17,7 @@ from __future__ import annotations
 import io
 import zipfile
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -48,10 +48,10 @@ def stores(sqlite_store):
     duckdb = MagicMock()
     duckdb.fetch_all = AsyncMock(return_value=[])
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value=[])
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value=[])
 
-    return Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite_store)
+    return Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite_store)
 
 
 @pytest.fixture()

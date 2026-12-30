@@ -102,7 +102,9 @@ async def _restart_reranker() -> dict:
     def _do() -> dict:
         if _port_in_use(8100):
             _kill_port(8100)
-            import time; time.sleep(1)  # give OS a moment to release the port
+            import time
+
+            time.sleep(1)  # give OS a moment to release the port
 
         reranker_script = _PROJECT_ROOT / "scripts" / "start_reranker.py"
         if not reranker_script.exists():

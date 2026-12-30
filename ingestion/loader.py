@@ -6,7 +6,7 @@ IngestionLoader ties together:
 2. Normalizer (field cleaning and canonicalization)
 3. Deduplication (DuckDB event_id check)
 4. Batch DuckDB INSERT (1 000 events/batch)
-5. Batch Chroma embed (100 events/batch)
+5. Batch vector embed (100 events/batch)
 6. Entity + edge extraction → SQLite
 
 All public methods are async.  Heavy CPU/IO work is wrapped in
@@ -34,14 +34,16 @@ from uuid import uuid4 as _uuid4
 from backend.core.deps import Stores
 from backend.core.logging import get_logger
 from backend.models.event import NormalizedEvent
+from backend.services.anomaly.scorer import AnomalyScorer
+from backend.services.anomaly.scorer import entity_key as _anomaly_entity_key
 from backend.services.attack.asset_store import AssetStore, _apply_asset_upsert
 from backend.services.intel.ioc_store import IocStore
-from backend.services.anomaly.scorer import AnomalyScorer, entity_key as _anomaly_entity_key
 from backend.services.ollama_client import OllamaClient
-from backend.stores.chroma_store import DEFAULT_COLLECTION
+from backend.stores.vector_store import DEFAULT_COLLECTION
+from ingestion.chainsaw_scanner import chainsaw_record_to_detection
+from ingestion.chainsaw_scanner import scan_evtx as chainsaw_scan_evtx
 from ingestion.entity_extractor import extract_entities_and_edges, extract_perimeter_entities
-from ingestion.hayabusa_scanner import scan_evtx, hayabusa_record_to_detection
-from ingestion.chainsaw_scanner import scan_evtx as chainsaw_scan_evtx, chainsaw_record_to_detection
+from ingestion.hayabusa_scanner import hayabusa_record_to_detection, scan_evtx
 from ingestion.normalizer import normalize_event
 from ingestion.registry import get_parser
 
@@ -58,7 +60,7 @@ def _sha256_file(path: str) -> str:
 
 # Batch sizes
 _DUCKDB_BATCH  = 1_000   # events per DuckDB executemany batch
-_CHROMA_BATCH  = 100     # events per Chroma embed+upsert batch
+_VECTOR_BATCH  = 100     # events per vector embed+upsert batch
 
 _INSERT_SQL = """
 INSERT OR IGNORE INTO normalized_events (
@@ -434,7 +436,7 @@ class IngestionLoader:
     Orchestrates the full ingestion pipeline for files and event batches.
 
     Args:
-        stores:        Container holding DuckDB, Chroma, and SQLite stores.
+        stores:        Container holding DuckDB, vector, and SQLite stores.
         ollama_client: For generating text embeddings (non-fatal if offline).
     """
 
@@ -471,7 +473,7 @@ class IngestionLoader:
         1. Compute SHA-256 of raw file bytes
         2. Detect parser via registry
         3. Stream-parse → normalize → deduplicate → DuckDB INSERT
-        4. Embed new events → Chroma
+        4. Embed new events → vector store
         5. Extract entities + edges → SQLite
         6. Record ingest provenance (non-fatal on failure)
 
@@ -618,7 +620,7 @@ class IngestionLoader:
         """
         Ingest a batch of already-parsed and normalised NormalizedEvent objects.
 
-        Performs deduplication, DuckDB batch INSERT, Chroma embedding, and
+        Performs deduplication, DuckDB batch INSERT, vector embedding, and
         entity/edge extraction.
 
         Args:
@@ -705,15 +707,15 @@ class IngestionLoader:
         # Events that actually made it into DuckDB
         stored_events = new_events[:loaded] if loaded < len(new_events) else new_events
 
-        # Step 3: Batch embed to Chroma — fire as background task so DuckDB write
+        # Step 3: Batch embed to vector store — fire as background task so DuckDB write
         # latency is not held hostage by Ollama embed time during bulk backfill.
-        # Chroma embeds will complete asynchronously; result.embedded stays 0 for
+        # Vector embeds will complete asynchronously; result.embedded stays optimistic for
         # fire-and-forget batches which is acceptable (DuckDB is the source of truth).
         async def _fire_embed(evts: list) -> None:
             try:
-                await self._batch_embed_chroma(evts)
+                await self._batch_embed_vectors(evts)
             except Exception as _exc:
-                pass  # embed errors already logged inside _batch_embed_chroma
+                pass  # embed errors already logged inside _batch_embed_vectors
 
         asyncio.create_task(_fire_embed(stored_events))
         result.embedded = len(stored_events)  # optimistic count
@@ -814,22 +816,22 @@ class IngestionLoader:
 
         return loaded, errors
 
-    async def _batch_embed_chroma(
+    async def _batch_embed_vectors(
         self, events: list[NormalizedEvent]
     ) -> tuple[int, list[str]]:
         """
-        Generate embeddings and upsert into Chroma in batches of _CHROMA_BATCH.
+        Generate embeddings and upsert into the vector store in batches of _VECTOR_BATCH.
 
         Events with empty embedding text are skipped.
-        Already-present IDs are handled via upsert (Chroma deduplicates).
+        Already-present IDs are handled via upsert (vector store deduplicates).
 
         Returns (embedded_count, error_messages).
         """
         embedded = 0
         errors: list[str] = []
 
-        for i in range(0, len(events), _CHROMA_BATCH):
-            batch = events[i : i + _CHROMA_BATCH]
+        for i in range(0, len(events), _VECTOR_BATCH):
+            batch = events[i : i + _VECTOR_BATCH]
 
             # Filter events with non-empty embedding text
             embeddable = [(e, e.to_embedding_text()) for e in batch]
@@ -863,7 +865,7 @@ class IngestionLoader:
                         }
                         for e, _, _ in valid
                     ]
-                    await self._stores.chroma.add_documents_async(
+                    await self._stores.vectors.add_documents_async(
                         collection_name=DEFAULT_COLLECTION,
                         ids=ids,
                         documents=docs,
@@ -872,12 +874,12 @@ class IngestionLoader:
                     )
                     embedded += len(valid)
                     log.debug(
-                        "Chroma batch embedded",
+                        "Vector batch embedded",
                         batch_start=i,
                         embedded=len(valid),
                     )
             except Exception as exc:
-                msg = f"Chroma embed batch error (batch {i}): {exc}"
+                msg = f"Vector embed batch error (batch {i}): {exc}"
                 log.warning(msg, batch_start=i, error=str(exc))
                 errors.append(msg)
 

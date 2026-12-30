@@ -28,7 +28,6 @@ from typing import Any
 
 import httpx
 import psutil
-
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -97,9 +96,19 @@ async def _gmktec_metrics() -> dict[str, Any]:
         ",nodes.*.fs.total.total_in_bytes"
     )
 
+    from backend.core.tls import resolve_tls_verify
+
+    verify = resolve_tls_verify(
+        settings.MALCOLM_OPENSEARCH_URL,
+        settings.MALCOLM_OPENSEARCH_VERIFY_SSL,
+        "malcolm_opensearch",
+        ca_bundle=settings.INTERNAL_CA_BUNDLE,
+        allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+    )
+
     try:
         async with httpx.AsyncClient(
-            verify=settings.MALCOLM_OPENSEARCH_VERIFY_SSL,
+            verify=verify,
             auth=(settings.MALCOLM_OPENSEARCH_USER, settings.MALCOLM_OPENSEARCH_PASS),
             timeout=5.0,
         ) as client:

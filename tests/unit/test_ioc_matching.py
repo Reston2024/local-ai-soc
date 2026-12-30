@@ -8,7 +8,7 @@ Tests reference not-yet-implemented code and are marked skip where needed.
 from __future__ import annotations
 
 import sqlite3
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -64,8 +64,9 @@ def _make_in_memory_ioc_store() -> "IocStore":
 )
 def test_at_ingest_match():
     """_apply_ioc_matching sets ioc_matched=True when src_ip is in ioc_store."""
-    from backend.models.event import NormalizedEvent
     from datetime import datetime, timezone
+
+    from backend.models.event import NormalizedEvent
 
     ioc_store = _make_in_memory_ioc_store()
     ioc_store.upsert_ioc(
@@ -103,8 +104,9 @@ def test_at_ingest_match():
 )
 def test_at_ingest_no_match():
     """_apply_ioc_matching leaves ioc_matched=False when src_ip not in ioc_store."""
-    from backend.models.event import NormalizedEvent
     from datetime import datetime, timezone
+
+    from backend.models.event import NormalizedEvent
 
     ioc_store = _make_in_memory_ioc_store()
 
@@ -131,7 +133,6 @@ def test_at_ingest_no_match():
 @pytest.mark.asyncio
 async def test_retroactive_scan():
     """retroactive_ioc_scan calls execute_write for each matching event."""
-    from datetime import datetime, timezone
 
     ioc_store = _make_in_memory_ioc_store()
     ioc_store.upsert_ioc(
@@ -172,8 +173,9 @@ async def test_retroactive_scan():
 
 def test_normalized_event_fields():
     """NormalizedEvent accepts ioc_matched, ioc_confidence, ioc_actor_tag fields."""
-    from backend.models.event import NormalizedEvent
     from datetime import datetime, timezone
+
+    from backend.models.event import NormalizedEvent
 
     event = NormalizedEvent(
         event_id="test-003",

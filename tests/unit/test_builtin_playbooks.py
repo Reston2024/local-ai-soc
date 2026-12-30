@@ -98,6 +98,7 @@ class TestBuiltinPlaybooksData:
 class TestSeedBuiltinPlaybooks:
     def test_seed_inserts_four_cisa_playbooks(self, store):
         import asyncio
+
         from backend.api.playbooks import seed_builtin_playbooks
 
         asyncio.run(seed_builtin_playbooks(store))
@@ -107,6 +108,7 @@ class TestSeedBuiltinPlaybooks:
 
     def test_seed_is_idempotent(self, store):
         import asyncio
+
         from backend.api.playbooks import seed_builtin_playbooks
 
         # Seed twice — should not create duplicates
@@ -119,6 +121,7 @@ class TestSeedBuiltinPlaybooks:
 
     def test_seeded_playbooks_have_correct_names(self, store):
         import asyncio
+
         from backend.api.playbooks import seed_builtin_playbooks
 
         asyncio.run(seed_builtin_playbooks(store))
@@ -129,6 +132,7 @@ class TestSeedBuiltinPlaybooks:
 
     def test_seeded_playbooks_have_deserialized_steps(self, store):
         import asyncio
+
         from backend.api.playbooks import seed_builtin_playbooks
 
         asyncio.run(seed_builtin_playbooks(store))
@@ -142,6 +146,7 @@ class TestSeedBuiltinPlaybooks:
         beyond 'cisa' to include aws, cert_sg, community, guardsight, microsoft.
         """
         import asyncio
+
         from backend.api.playbooks import seed_builtin_playbooks
 
         _VALID_SOURCES = {"cisa", "aws", "cert_sg", "community", "guardsight", "microsoft"}

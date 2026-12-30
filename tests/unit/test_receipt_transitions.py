@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 import jsonschema
-import pytest
 
 from backend.models.receipt import CASE_STATE_MAP
 

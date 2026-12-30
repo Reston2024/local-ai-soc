@@ -3,10 +3,6 @@ Unit tests for playbook SQLite store methods and Pydantic models.
 TDD RED phase — tests written before implementation.
 """
 
-import json
-import sqlite3
-import tempfile
-from pathlib import Path
 
 import pytest
 
@@ -18,7 +14,6 @@ from backend.models.playbook import (
     PlaybookStep,
 )
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Fixtures

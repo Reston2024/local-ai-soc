@@ -16,8 +16,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
-import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 

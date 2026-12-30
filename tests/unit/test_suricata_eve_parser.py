@@ -35,7 +35,6 @@ class TestSuricataMITREExtraction:
     """P23-T02: MITRE ATT&CK tactic/technique extracted from alert.metadata."""
 
     def test_mitre_metadata_extracted(self):
-        import json
         # Build a synthetic alert record with MITRE metadata
         record = {
             "timestamp": "2024-01-15T10:00:00.000000+0000",

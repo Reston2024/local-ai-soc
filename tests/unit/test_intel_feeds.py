@@ -7,11 +7,8 @@ All external calls are mocked — no real network I/O.
 
 from __future__ import annotations
 
-import asyncio
-import csv
-import io
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 

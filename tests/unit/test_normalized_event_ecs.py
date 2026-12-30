@@ -1,10 +1,7 @@
 """Tests for P20-T01: ECS-aligned NormalizedEvent model extension."""
 from datetime import datetime, timezone
 
-import pytest
-
 from backend.models.event import OCSF_CLASS_UID_MAP, NormalizedEvent
-
 
 _TS = datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
 

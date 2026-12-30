@@ -78,7 +78,7 @@ def test_tactic_expansion():
     _TACTIC_EXPAND maps them to full ATT&CK names (e.g. 'Persistence').
     Unknown abbreviations pass through unchanged.
     """
-    from ingestion.hayabusa_scanner import hayabusa_record_to_detection, _TACTIC_EXPAND
+    from ingestion.hayabusa_scanner import _TACTIC_EXPAND, hayabusa_record_to_detection
 
     # Spot-check the map
     assert _TACTIC_EXPAND["Persis"] == "Persistence"

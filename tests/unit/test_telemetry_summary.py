@@ -7,7 +7,7 @@ Uses FastAPI TestClient with mocked stores — no real disk I/O.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 

@@ -7,7 +7,6 @@ Uses FastAPI TestClient with mocked stores — no real disk I/O.
 
 from __future__ import annotations
 
-import sqlite3
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -137,8 +136,9 @@ def test_actor_matches_endpoint():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.skipif(not _AVAILABLE, reason="Wave 0 stub — implementation in Plan 03")
-def test_coverage_unauthenticated():
+def test_coverage_unauthenticated(monkeypatch):
     """GET /api/attack/coverage without auth header → 401 or 403."""
+    monkeypatch.setattr("backend.core.auth.settings.DEV_AUTH_BYPASS", False)
     client = _build_attack_app(authed=False)
     resp = client.get("/api/attack/coverage")
     assert resp.status_code in (401, 403, 422)
@@ -149,8 +149,9 @@ def test_coverage_unauthenticated():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.skipif(not _AVAILABLE, reason="Wave 0 stub — implementation in Plan 03")
-def test_actor_matches_unauthenticated():
+def test_actor_matches_unauthenticated(monkeypatch):
     """GET /api/attack/actor-matches without auth header → 401 or 403."""
+    monkeypatch.setattr("backend.core.auth.settings.DEV_AUTH_BYPASS", False)
     client = _build_attack_app(authed=False)
     resp = client.get("/api/attack/actor-matches")
     assert resp.status_code in (401, 403, 422)

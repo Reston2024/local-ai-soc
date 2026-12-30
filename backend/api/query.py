@@ -1,5 +1,5 @@
 """
-Query API — semantic search and analyst Q&A via Ollama + Chroma RAG.
+Query API — semantic search and analyst Q&A via Ollama + embedded vector RAG.
 
 Endpoints:
   POST /query/semantic    — vector similarity search over ingested events
@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from backend.core.config import settings
 from backend.core.logging import get_logger
 from backend.core.rate_limit import limiter
-from backend.stores.chroma_store import DEFAULT_COLLECTION
+from backend.stores.vector_store import DEFAULT_COLLECTION
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/query", tags=["query"])
@@ -101,7 +101,7 @@ async def semantic_search(
     body: SemanticSearchRequest, request: Request
 ) -> JSONResponse:
     """
-    Embed the query and perform nearest-neighbour search in Chroma.
+    Embed the query and perform nearest-neighbour search in the vector store.
 
     Returns the top-N most similar events from the SOC evidence collection.
     """
@@ -121,7 +121,7 @@ async def semantic_search(
         where_filter = {"case_id": {"$eq": body.case_id}}
 
     try:
-        results = await stores.chroma.query_async(
+        results = await stores.vectors.query_async(
             collection_name=body.collection,
             query_embeddings=[embedding],
             n_results=body.n_results,
@@ -133,7 +133,7 @@ async def semantic_search(
             detail=f"Vector search failed: {exc}",
         ) from exc
 
-    # Flatten Chroma result format
+    # Flatten vector query result format
     ids = (results.get("ids") or [[]])[0]
     docs = (results.get("documents") or [[]])[0]
     metas = (results.get("metadatas") or [[]])[0]
@@ -185,14 +185,14 @@ async def ask(body: AskRequest, request: Request) -> JSONResponse:
             detail=f"Embedding generation failed: {exc}",
         ) from exc
 
-    # Retrieve context from Chroma (with optional reranking)
+    # Retrieve context from vector store (with optional reranking)
     where_filter: Optional[dict[str, Any]] = None
     if body.case_id:
         where_filter = {"case_id": {"$eq": body.case_id}}
 
     try:
         if settings.RERANKER_ENABLED:
-            results = await stores.chroma.query_with_rerank(
+            results = await stores.vectors.query_with_rerank(
                 collection_name=DEFAULT_COLLECTION,
                 query_text=body.question,
                 query_embeddings=[q_embedding],
@@ -201,7 +201,7 @@ async def ask(body: AskRequest, request: Request) -> JSONResponse:
                 top_k=settings.RERANKER_TOP_K,
             )
         else:
-            results = await stores.chroma.query_async(
+            results = await stores.vectors.query_async(
                 collection_name=DEFAULT_COLLECTION,
                 query_embeddings=[q_embedding],
                 n_results=body.n_context_events,
@@ -218,7 +218,8 @@ async def ask(body: AskRequest, request: Request) -> JSONResponse:
     system = body.system_prompt or _DEFAULT_SYSTEM
 
     # Resolve operator_id from request state if available (ADR-020 fallback)
-    operator_id = getattr(request.state, "operator_id", "system")
+    op = getattr(request.state, "operator", None)
+    operator_id = getattr(op, "operator_id", None) or getattr(request.state, "operator_id", "system")
 
     # Generate answer — collect audit metadata via out_context
     out_ctx: dict = {}
@@ -324,7 +325,7 @@ async def ask_stream(body: AskRequest, request: Request) -> StreamingResponse:
 
     try:
         if settings.RERANKER_ENABLED:
-            results = await stores.chroma.query_with_rerank(
+            results = await stores.vectors.query_with_rerank(
                 collection_name=DEFAULT_COLLECTION,
                 query_text=body.question,
                 query_embeddings=[q_embedding],
@@ -333,7 +334,7 @@ async def ask_stream(body: AskRequest, request: Request) -> StreamingResponse:
                 top_k=settings.RERANKER_TOP_K,
             )
         else:
-            results = await stores.chroma.query_async(
+            results = await stores.vectors.query_async(
                 collection_name=DEFAULT_COLLECTION,
                 query_embeddings=[q_embedding],
                 n_results=body.n_context_events,
@@ -393,7 +394,14 @@ async def ask_stream(body: AskRequest, request: Request) -> StreamingResponse:
                 except Exception as exc:
                     log.warning("Confidence score write failed (non-fatal)", error=str(exc))
 
-            yield f"data: {json.dumps({'done': True, 'context_event_ids': ids, 'audit_id': audit_id, 'is_grounded': is_grounded, 'confidence_score': stream_confidence_score})}\n\n"
+            done_payload = {
+                "done": True,
+                "context_event_ids": ids,
+                "audit_id": audit_id,
+                "is_grounded": is_grounded,
+                "confidence_score": stream_confidence_score,
+            }
+            yield f"data: {json.dumps(done_payload)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'error': str(exc)})}\n\n"
 

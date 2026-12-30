@@ -377,7 +377,7 @@
                 </div>
               {/if}
               <!-- Other core components -->
-              {#each [['duckdb','DuckDB'],['chroma','ChromaDB'],['sqlite','SQLite']] as [key, label]}
+              {#each [['duckdb','DuckDB'],['vectors','Vectors'],['sqlite','SQLite']] as [key, label]}
                 {@const comp = componentHealth.components[key]}
                 {#if comp}
                   <div class="health-row">

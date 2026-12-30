@@ -2,7 +2,7 @@
 backend/services/agent/tools.py
 
 6 read-only investigation tools for the smolagents ToolCallingAgent.
-Each tool wraps existing DuckDB/SQLite/Chroma stores via synchronous connections.
+Each tool wraps existing DuckDB/SQLite/vector stores via synchronous connections.
 
 DESIGN NOTE: Tools are always synchronous (smolagents requirement).
 DuckDB 1.5+ requires all connections to the same file to use the same configuration
@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from typing import Optional
+from typing import Any, Optional
 
 import duckdb
 from smolagents import Tool
@@ -385,46 +385,65 @@ class SearchSimilarIncidentsTool(Tool):
     }
     output_type = "string"
 
-    def __init__(self, chroma_path: str):
+    def __init__(self, vector_store: Any, embed_fn: Any | None = None):
         super().__init__()
-        self._chroma_path = chroma_path
+        self._vector_store = vector_store
+        self._embed_fn = embed_fn
+
+    def _embed_text(self, text: str) -> list[float]:
+        if self._embed_fn is not None:
+            return self._embed_fn(text)
+        import httpx  # noqa: PLC0415
+
+        from backend.core.config import settings  # noqa: PLC0415
+
+        resp = httpx.post(
+            f"{str(settings.OLLAMA_HOST).rstrip('/')}/api/embeddings",
+            json={"model": settings.OLLAMA_EMBED_MODEL, "prompt": text},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        return resp.json().get("embedding", [])
 
     def forward(self, detection_id: str, narrative: str) -> str:
         if not narrative:
             return "Error: narrative text is required for similarity search."
+        if self._vector_store is None:
+            return (
+                "No confirmed incidents in the feedback database yet"
+                " — this is the first investigation."
+            )
         try:
-            import chromadb
-
-            client = chromadb.PersistentClient(path=self._chroma_path)
-            try:
-                collection = client.get_collection("feedback_verdicts")
-                results = collection.query(
-                    query_texts=[narrative],
-                    n_results=3,
-                    include=["documents", "metadatas", "distances"],
-                )
-                docs = results.get("documents", [[]])[0]
-                metas = results.get("metadatas", [[]])[0]
-                distances = results.get("distances", [[]])[0]
-            except Exception:
+            if self._vector_store.count("feedback_verdicts") == 0:
                 return (
                     "No confirmed incidents in the feedback database yet"
                     " — this is the first investigation."
                 )
-            finally:
-                # Release chromadb file handles (important on Windows)
-                try:
-                    client._system.stop()
-                except Exception:
-                    pass
+            embedding = self._embed_text(narrative)
+            if not embedding:
+                return "No similar confirmed incidents found."
+            results = self._vector_store.query(
+                collection_name="feedback_verdicts",
+                query_embeddings=[embedding],
+                n_results=4,
+            )
+            ids = (results.get("ids") or [[]])[0]
+            docs = (results.get("documents") or [[]])[0]
+            metas = (results.get("metadatas") or [[]])[0]
+            distances = (results.get("distances") or [[]])[0]
         except Exception as exc:
             return f"Similar incident search failed: {exc}"
-        if not docs:
+        matches = [
+            (doc, meta, dist)
+            for doc_id, doc, meta, dist in zip(ids, docs, metas, distances)
+            if doc_id != detection_id
+        ][:3]
+        if not matches:
             return "No similar confirmed incidents found."
-        lines = [f"Top {len(docs)} similar confirmed incident(s):"]
-        for i, (doc, meta, dist) in enumerate(zip(docs, metas, distances), 1):
+        lines = [f"Top {len(matches)} similar confirmed incident(s):"]
+        for i, (doc, meta, dist) in enumerate(matches, 1):
             verdict = meta.get("verdict", "unknown") if meta else "unknown"
-            similarity = round((1 - dist) * 100, 1) if dist is not None else "?"
+            similarity = max(0.0, round((1 - dist) * 100, 1)) if dist is not None else "?"
             lines.append(
                 f"  {i}. [{verdict}] similarity={similarity}% — {str(doc)[:120]}"
             )

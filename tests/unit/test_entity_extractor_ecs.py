@@ -3,8 +3,8 @@
 These tests satisfy P20-T05 integration verification. They use only in-process
 objects — no DuckDB instance, no running server required.
 """
-import pytest
 from datetime import datetime, timezone
+
 from backend.models.event import NormalizedEvent
 from ingestion.entity_extractor import extract_entities_and_edges
 

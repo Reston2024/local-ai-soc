@@ -1,7 +1,8 @@
 """Phase 38: PlaybookStep model extension stubs."""
 import pytest
 from pydantic import ValidationError
-from backend.models.playbook import PlaybookStep, PlaybookRunAdvance
+
+from backend.models.playbook import PlaybookRunAdvance, PlaybookStep
 
 
 def test_playbook_step_new_fields():

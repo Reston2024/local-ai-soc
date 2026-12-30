@@ -8,7 +8,6 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-
 _AUTH_HEADERS = {"Authorization": "Bearer changeme"}
 
 

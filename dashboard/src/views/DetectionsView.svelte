@@ -268,14 +268,26 @@
     toastTimer = setTimeout(() => { toastMessage = null }, 3000)
   }
 
+  const FEEDBACK_SEVERITY_MAP: Record<string, number> = {
+    critical: 4,
+    high: 3,
+    medium: 2,
+    low: 1,
+    info: 0,
+  }
+
   async function submitVerdict(d: Detection, newVerdict: 'TP' | 'FP') {
     const id = getDetectionId(d)
     verdicts = new Map(verdicts).set(id, newVerdict)
     showToast(newVerdict === 'TP' ? 'Marked as True Positive' : 'Marked as False Positive')
+    const parsedSev = typeof d.severity === 'number'
+      ? d.severity
+      : FEEDBACK_SEVERITY_MAP[String(d.severity).toLowerCase()]
     try {
       await api.feedback.submit({
         detection_id: id, verdict: newVerdict,
-        rule_id: d.rule_id, rule_name: d.rule_name, severity: d.severity
+        rule_id: d.rule_id, rule_name: d.rule_name,
+        ...(parsedSev !== undefined ? { severity: parsedSev } : {}),
       })
     } catch { /* ML errors are silent */ }
   }

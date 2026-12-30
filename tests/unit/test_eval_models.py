@@ -4,10 +4,9 @@ and dry-run row generation behaviour.
 """
 
 import asyncio
-import pytest
 
 try:
-    from scripts.eval_models import EvalResult, score_response, _eval_one_row
+    from scripts.eval_models import EvalResult, _eval_one_row, score_response
 except ImportError:
     EvalResult = None  # type: ignore
     score_response = None  # type: ignore
@@ -66,7 +65,10 @@ def test_score_response_empty_keywords_returns_one():
 def test_score_response_all_keywords_present_returns_one():
     """When all keywords appear in response, recall is 1.0."""
     assert score_response is not None, "scripts.eval_models not implemented yet"
-    result = score_response("lateral movement via pass-the-hash credential theft", ["lateral movement", "pass-the-hash"])
+    result = score_response(
+        "lateral movement via pass-the-hash credential theft",
+        ["lateral movement", "pass-the-hash"],
+    )
     assert result == 1.0
 
 

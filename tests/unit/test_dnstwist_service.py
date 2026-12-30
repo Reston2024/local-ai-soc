@@ -1,7 +1,9 @@
 """Unit tests for dnstwist_service.run_dnstwist() — Phase 51."""
 from __future__ import annotations
+
+from unittest.mock import patch
+
 import pytest
-from unittest.mock import patch, MagicMock
 
 _AVAILABLE = False
 try:

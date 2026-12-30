@@ -6,8 +6,7 @@ Uses AsyncMock for stores — no real I/O.
 """
 from __future__ import annotations
 
-import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -265,6 +264,7 @@ class TestKpiSnapshotLlmopsFields:
     def test_kpi_snapshot_has_avg_latency_ms_per_model_field(self):
         """KpiSnapshot must include avg_latency_ms_per_model: dict[str, float]."""
         from datetime import datetime, timezone
+
         from backend.services.metrics_service import KpiSnapshot, KpiValue
         snap = KpiSnapshot(
             computed_at=datetime.now(tz=timezone.utc),
@@ -284,6 +284,7 @@ class TestKpiSnapshotLlmopsFields:
     def test_kpi_snapshot_has_total_llm_calls_field(self):
         """KpiSnapshot must include total_llm_calls: int."""
         from datetime import datetime, timezone
+
         from backend.services.metrics_service import KpiSnapshot, KpiValue
         snap = KpiSnapshot(
             computed_at=datetime.now(tz=timezone.utc),
@@ -303,6 +304,7 @@ class TestKpiSnapshotLlmopsFields:
     def test_kpi_snapshot_has_error_rate_field(self):
         """KpiSnapshot must include error_rate: float."""
         from datetime import datetime, timezone
+
         from backend.services.metrics_service import KpiSnapshot, KpiValue
         snap = KpiSnapshot(
             computed_at=datetime.now(tz=timezone.utc),
@@ -322,6 +324,7 @@ class TestKpiSnapshotLlmopsFields:
     def test_kpi_snapshot_llm_fields_default_to_zero(self):
         """LLMOps fields default to empty/zero when not provided."""
         from datetime import datetime, timezone
+
         from backend.services.metrics_service import KpiSnapshot, KpiValue
         snap = KpiSnapshot(
             computed_at=datetime.now(tz=timezone.utc),

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Seed the DuckDB/Chroma stores with up to MAX_ROWS rows from the
+Seed the DuckDB/vector stores with up to MAX_ROWS rows from the
 darkknight25/Advanced_SIEM_Dataset Hugging Face dataset.
 
 Usage:
@@ -34,9 +34,9 @@ from backend.core.config import settings  # noqa: E402  (must come after sys.pat
 from backend.core.deps import Stores  # noqa: E402
 from backend.models.event import NormalizedEvent  # noqa: E402
 from backend.services.ollama_client import OllamaClient  # noqa: E402
-from backend.stores.chroma_store import ChromaStore  # noqa: E402
 from backend.stores.duckdb_store import DuckDBStore  # noqa: E402
 from backend.stores.sqlite_store import SQLiteStore  # noqa: E402
+from backend.stores.vector_store import DuckDBVectorStore  # noqa: E402
 from ingestion.loader import IngestionLoader  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -212,7 +212,7 @@ def _load_hf_rows(limit: int) -> list[dict]:
 
 async def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Seed DuckDB/Chroma stores with HF SIEM dataset rows."
+        description="Seed DuckDB/vector stores with HF SIEM dataset rows."
     )
     parser.add_argument(
         "--dry-run",
@@ -261,9 +261,9 @@ async def main() -> None:
     print(f"[*] Initialising stores at '{data_dir}' ...")
 
     duckdb_store = DuckDBStore(data_dir)
-    chroma_store = ChromaStore(data_dir)
+    vector_store = DuckDBVectorStore(data_dir)
     sqlite_store = SQLiteStore(data_dir)
-    stores = Stores(duckdb=duckdb_store, chroma=chroma_store, sqlite=sqlite_store)
+    stores = Stores(duckdb=duckdb_store, vectors=vector_store, sqlite=sqlite_store)
 
     ollama_client = OllamaClient(
         base_url=settings.OLLAMA_HOST,
@@ -316,6 +316,7 @@ async def main() -> None:
             await worker_task
         except asyncio.CancelledError:
             pass
+        vector_store.close()
         # Close Ollama HTTP client
         try:
             await ollama_client._client.aclose()

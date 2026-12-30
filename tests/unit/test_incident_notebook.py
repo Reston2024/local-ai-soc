@@ -29,8 +29,8 @@ def _build_app(tmp_path, duckdb_rows=None, duckdb_count=0, sqlite_store=None):
     duckdb.fetch_df = AsyncMock(return_value=duckdb_rows if duckdb_rows is not None else [])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value={
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value={
         "ids": [[]], "distances": [[]], "documents": [[]], "metadatas": [[]]
     })
 
@@ -38,7 +38,7 @@ def _build_app(tmp_path, duckdb_rows=None, duckdb_count=0, sqlite_store=None):
         from backend.stores.sqlite_store import SQLiteStore
         sqlite_store = SQLiteStore(str(tmp_path))
 
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite_store)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite_store)
 
     app = create_app()
     app.state.stores = stores

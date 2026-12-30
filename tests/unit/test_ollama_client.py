@@ -237,8 +237,9 @@ class TestCybersecModelRouting:
         assert c.cybersec_model == "qwen3:14b"
 
     async def test_generate_routes_to_cybersec_model_when_flag_set(self):
-        from backend.services.ollama_client import OllamaClient
         from unittest.mock import AsyncMock, MagicMock, patch
+
+        from backend.services.ollama_client import OllamaClient
 
         c = OllamaClient(model="qwen3:14b", cybersec_model="foundation-sec:8b")
 
@@ -255,8 +256,9 @@ class TestCybersecModelRouting:
         assert payload["model"] == "foundation-sec:8b"
 
     async def test_generate_uses_default_model_without_flag(self):
-        from backend.services.ollama_client import OllamaClient
         from unittest.mock import AsyncMock, MagicMock, patch
+
+        from backend.services.ollama_client import OllamaClient
 
         c = OllamaClient(model="qwen3:14b", cybersec_model="foundation-sec:8b")
 
@@ -274,8 +276,9 @@ class TestCybersecModelRouting:
 
     async def test_stream_generate_routes_to_cybersec_model_when_flag_set(self):
         import json
-        from backend.services.ollama_client import OllamaClient
         from unittest.mock import AsyncMock, MagicMock, patch
+
+        from backend.services.ollama_client import OllamaClient
 
         c = OllamaClient(model="qwen3:14b", cybersec_model="foundation-sec:8b")
 
@@ -393,6 +396,7 @@ class TestOllamaClientDuckDBStore:
     async def test_stream_generate_calls_write_telemetry_on_success(self):
         """stream_generate() records telemetry after stream completes."""
         import json as _json
+
         from backend.services.ollama_client import OllamaClient
         mock_store = MagicMock()
         mock_store.execute_write = AsyncMock()
@@ -414,13 +418,14 @@ class TestOllamaClientDuckDBStore:
         mock_stream_ctx.aiter_lines = _aiter_lines
 
         with patch.object(c._client, "stream", return_value=mock_stream_ctx):
-            result = await c.stream_generate("test prompt")
+            await c.stream_generate("test prompt")
 
         assert mock_store.execute_write.called
 
     async def test_stream_generate_iter_accepts_use_cybersec_model(self):
         """stream_generate_iter() accepts use_cybersec_model kwarg without error."""
         import json as _json
+
         from backend.services.ollama_client import OllamaClient
         c = OllamaClient(model="qwen3:14b", cybersec_model="foundation-sec:8b")
 

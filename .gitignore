@@ -112,3 +112,7 @@ infra/misp/.env.misp
 # Stray runtime logs and any nested node_modules
 *.log
 node_modules/
+
+# Isolated worktrees and superpowers execution scratch
+.worktrees/
+.superpowers/

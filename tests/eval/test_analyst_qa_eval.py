@@ -4,10 +4,8 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
-import pytest
-
 from prompts import analyst_qa
-from tests.eval.conftest import MOCK_RESPONSE_TEXT, load_event_fixtures
+from tests.eval.conftest import load_event_fixtures
 
 
 async def test_analyst_qa_response_contains_event_reference(mock_ollama):

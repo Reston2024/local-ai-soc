@@ -1,8 +1,9 @@
 """Phase 40: Enforcement Policy Gate tests."""
 import time
+
 import pytest
 
-from backend.enforcement.policy import EnforcementPolicy, _DEFAULT_MIN_CONFIDENCE
+from backend.enforcement.policy import _DEFAULT_MIN_CONFIDENCE, EnforcementPolicy
 
 
 @pytest.fixture()

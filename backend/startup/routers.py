@@ -6,12 +6,9 @@ All app.include_router() calls in one place.  No business logic here.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastapi import Depends
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from backend.api.detect import router as detect_router
 from backend.api.events import router as events_router
@@ -25,7 +22,7 @@ from backend.core.auth import verify_token
 from backend.core.logging import get_logger
 
 if TYPE_CHECKING:
-    from fastapi import FastAPI, Request
+    from fastapi import FastAPI
 
 log = get_logger(__name__)
 

@@ -5,7 +5,9 @@ dnstwist.run() is synchronous/blocking; always wrap in asyncio.to_thread().
 Only returns confirmed-registered domains (dns_a or dns_ns present).
 """
 from __future__ import annotations
+
 import asyncio
+
 from backend.core.logging import get_logger
 
 log = get_logger(__name__)

@@ -36,14 +36,14 @@ def _build_client() -> TestClient:
     duckdb.fetch_all = AsyncMock(return_value=[])
     duckdb.execute_write = AsyncMock(return_value=None)
 
-    chroma = MagicMock()
-    chroma.query_async = AsyncMock(return_value=[])
+    vectors = MagicMock()
+    vectors.query_async = AsyncMock(return_value=[])
 
     sqlite = MagicMock()
     sqlite._conn = MagicMock()
     sqlite._conn.execute = MagicMock(return_value=MagicMock(fetchall=MagicMock(return_value=[])))
 
-    stores = Stores(duckdb=duckdb, chroma=chroma, sqlite=sqlite)
+    stores = Stores(duckdb=duckdb, vectors=vectors, sqlite=sqlite)
     app.state.stores = stores
     app.state.ollama = MagicMock()
     app.state.settings = MagicMock()

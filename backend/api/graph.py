@@ -466,8 +466,8 @@ async def backfill_graph(
       limit       — max events to process (default 20000, max 100000)
       source_type — optional filter (e.g. suricata_eve, ipfire_syslog)
     """
-    from ingestion.entity_extractor import extract_entities_and_edges, extract_perimeter_entities
     from backend.models.event import NormalizedEvent
+    from ingestion.entity_extractor import extract_entities_and_edges, extract_perimeter_entities
 
     stores = request.app.state.stores
 

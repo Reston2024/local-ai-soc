@@ -45,6 +45,7 @@ def test_parse_disconnect_extracts_all_categories():
     the function returns a list of (domain, category) tuples covering both categories.
     """
     import json
+
     from backend.services.intel.privacy_blocklist import _parse_disconnect
 
     json_text = json.dumps({
@@ -78,6 +79,7 @@ def test_store_upsert_and_lookup():
     store.is_tracker("legit.example.com") returns False.
     """
     import sqlite3
+
     from backend.services.intel.privacy_blocklist import PrivacyBlocklistStore
 
     conn = sqlite3.connect(":memory:")
@@ -97,6 +99,7 @@ def test_worker_populates_store():
     and _parse_disconnect, then upserts parsed domains into the store.
     """
     from unittest.mock import MagicMock, patch
+
     from backend.services.intel.privacy_blocklist import PrivacyWorker
 
     mock_store = MagicMock()
@@ -124,9 +127,10 @@ def test_feed_meta_updated_after_sync():
     PRIV-04b: After PrivacyWorker._sync() with mocked HTTP, store.get_feed_status()
     returns a list where each entry contains 'feed', 'last_sync', and 'domain_count' keys.
     """
-    from unittest.mock import MagicMock, patch
-    from backend.services.intel.privacy_blocklist import PrivacyBlocklistStore, PrivacyWorker
     import sqlite3
+    from unittest.mock import MagicMock, patch
+
+    from backend.services.intel.privacy_blocklist import PrivacyBlocklistStore, PrivacyWorker
 
     conn = sqlite3.connect(":memory:")
     store = PrivacyBlocklistStore(conn)

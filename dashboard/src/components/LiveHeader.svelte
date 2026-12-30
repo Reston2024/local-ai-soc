@@ -10,6 +10,9 @@
     networkDevices: Record<string, 'up' | 'down' | 'unknown'>
     onOpenPalette:  () => void
     currentView?:   string
+    isSignedIn?:    boolean
+    onSignIn?:      () => void
+    onSignOut?:     () => void
   }
 
   let {
@@ -18,6 +21,9 @@
     networkDevices,
     onOpenPalette,
     currentView = 'overview',
+    isSignedIn = false,
+    onSignIn,
+    onSignOut,
   }: Props = $props()
 
   // Live clock — updates every second
@@ -130,6 +136,28 @@
       <span class="lh-chip-icon">⊙</span>
       <span class="lh-chip-label">{postureLabel}</span>
     </div>
+
+    <!-- Auth control -->
+    {#if isSignedIn}
+      <button
+        type="button"
+        class="lh-auth-btn lh-auth-signed-in"
+        onclick={onSignOut}
+        title="Sign out and clear session API key"
+      >
+        <span class="lh-auth-dot"></span>
+        <span>Sign Out</span>
+      </button>
+    {:else}
+      <button
+        type="button"
+        class="lh-auth-btn"
+        onclick={onSignIn}
+        title="Sign in with operator API key"
+      >
+        <span>Sign In</span>
+      </button>
+    {/if}
 
     <!-- Live clock -->
     <span class="lh-clock">{clockStr}</span>
@@ -272,6 +300,48 @@
     color: rgba(255,255,255,0.45);
     font-family: var(--font-mono);
     text-transform: capitalize;
+  }
+
+  /* ── Auth button ── */
+  .lh-auth-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    background: rgba(0, 212, 255, 0.08);
+    border: 1px solid rgba(0, 212, 255, 0.24);
+    color: var(--accent-cyan);
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+
+  .lh-auth-btn:hover {
+    background: rgba(0, 212, 255, 0.15);
+    border-color: rgba(0, 212, 255, 0.45);
+  }
+
+  .lh-auth-btn.lh-auth-signed-in {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .lh-auth-btn.lh-auth-signed-in:hover {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+  }
+
+  .lh-auth-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #22c55e;
+    flex-shrink: 0;
   }
 
   /* ── Clock ── */

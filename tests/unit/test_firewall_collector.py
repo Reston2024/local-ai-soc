@@ -101,7 +101,7 @@ class TestHeartbeatNormalisation:
     @pytest.mark.asyncio
     async def test_heartbeat_event_type(self):
         from pathlib import Path
-        from unittest.mock import AsyncMock, MagicMock, call
+        from unittest.mock import AsyncMock, MagicMock
 
         mock_loader = MagicMock()
         mock_loader.ingest_events = AsyncMock(return_value=MagicMock(loaded=1))
@@ -133,5 +133,4 @@ class TestFirewallStatusEndpoint:
     def test_status_route_registered(self):
         from backend.main import create_app
         app = create_app()
-        routes = [r.path for r in app.routes]
-        assert "/api/firewall/status" in routes
+        assert "/api/firewall/status" in app.openapi()["paths"]

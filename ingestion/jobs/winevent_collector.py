@@ -388,7 +388,10 @@ class WinEventCollector:
         """Quick check which channels actually exist on this machine."""
         available = []
         for cursor_key, log_name, _, _ in _CHANNELS:
-            ps_check = f"Get-WinEvent -ListLog '{log_name}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LogName"
+            ps_check = (
+                f"Get-WinEvent -ListLog '{log_name}' -ErrorAction SilentlyContinue "
+                "| Select-Object -ExpandProperty LogName"
+            )
             result = await asyncio.to_thread(
                 subprocess.run,
                 [_POWERSHELL_EXE, "-NonInteractive", "-NoProfile", "-Command", ps_check],

@@ -158,7 +158,8 @@ def _get_detected_techniques(conn) -> set[str]:
     """Return set of technique_ids that have any matching detection (all time)."""
     try:
         rows = conn.execute(
-            "SELECT DISTINCT attack_technique FROM detections WHERE attack_technique IS NOT NULL AND attack_technique != ''"
+            "SELECT DISTINCT attack_technique FROM detections "
+            "WHERE attack_technique IS NOT NULL AND attack_technique != ''"
         ).fetchall()
         result = set()
         for row in rows:

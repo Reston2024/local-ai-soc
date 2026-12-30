@@ -16,8 +16,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
 
-from backend.core.auth import verify_token
 from backend.api.analytics import MITRE_TACTICS
+from backend.core.auth import verify_token
 from backend.services.attack.attack_store import scan_rules_dir_for_coverage
 
 router = APIRouter()

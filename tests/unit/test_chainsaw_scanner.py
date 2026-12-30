@@ -155,8 +155,7 @@ def test_migration_idempotent():
     """chainsaw_scanned_files table exists after SQLiteStore(:memory:) instantiation;
     second CREATE IF NOT EXISTS does not raise (CHA-03).
     """
-    import sqlite3
-    from backend.stores.sqlite_store import SQLiteStore, _CHAINSAW_DDL
+    from backend.stores.sqlite_store import _CHAINSAW_DDL, SQLiteStore
 
     store = SQLiteStore(path=":memory:")
     # Table must exist

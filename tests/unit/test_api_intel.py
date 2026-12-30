@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 # Try importing the intel router — skip if not yet implemented
 # ---------------------------------------------------------------------------
 try:
-    from backend.api import intel as intel_api
+    from backend.api import intel as intel_api  # noqa: F401
     _INTEL_API_AVAILABLE = True
 except ImportError:
     _INTEL_API_AVAILABLE = False
@@ -25,7 +25,6 @@ except ImportError:
 
 def _build_intel_app(ioc_store_mock=None, authed: bool = True):
     """Build a minimal FastAPI app with the intel router mounted."""
-    from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from backend.core.auth import verify_token
@@ -106,8 +105,9 @@ def test_feeds_endpoint():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.skipif(not _INTEL_API_AVAILABLE, reason="Wave 0 stub — implementation in Plan 03")
-def test_intel_requires_auth():
+def test_intel_requires_auth(monkeypatch):
     """GET /api/intel/ioc-hits without token returns 401 or 403."""
+    monkeypatch.setattr("backend.core.auth.settings.DEV_AUTH_BYPASS", False)
     client = _build_intel_app(authed=False)
     resp = client.get("/api/intel/ioc-hits")
 

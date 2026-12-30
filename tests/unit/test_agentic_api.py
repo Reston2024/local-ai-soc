@@ -1,6 +1,7 @@
 """TDD stubs for Phase 45 POST /api/investigate/agentic. P45-T03.
 All tests skip until the route is registered in investigate.py."""
 from __future__ import annotations
+
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -29,9 +30,10 @@ def test_agentic_endpoint_exists():
 @_skip
 def test_agentic_sse_content_type():
     """POST /api/investigate/agentic returns text/event-stream content-type."""
-    from fastapi.testclient import TestClient
+
     from fastapi import FastAPI
-    from unittest.mock import patch, AsyncMock
+    from fastapi.testclient import TestClient
+
     from backend.api.investigate import router
 
     app = FastAPI()

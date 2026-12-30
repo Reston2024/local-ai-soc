@@ -11,8 +11,6 @@ Stub 6 tests synthetic detection via ingest pipeline.
 """
 from __future__ import annotations
 
-import asyncio
-import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -168,10 +166,11 @@ async def test_anomaly_score_in_duckdb(tmp_path):
 @_skip_api
 def test_synthetic_detection_created():
     """After _apply_anomaly_scoring with high score, sqlite_store.insert_detection is called."""
-    from ingestion.loader import _apply_anomaly_scoring, _extract_features
+    import tempfile
+
     from backend.models.event import NormalizedEvent
     from backend.services.anomaly.scorer import AnomalyScorer
-    import tempfile
+    from ingestion.loader import _apply_anomaly_scoring
 
     with tempfile.TemporaryDirectory() as tmpdir:
         # Create a scorer that always returns a score above threshold
@@ -181,7 +180,8 @@ def test_synthetic_detection_created():
         mock_sqlite = MagicMock()
         mock_sqlite.insert_detection = MagicMock()
 
-        from datetime import datetime, timezone as tz
+        from datetime import datetime
+        from datetime import timezone as tz
         # Create a NormalizedEvent that will have anomaly features forcing high score
         event = NormalizedEvent(
             event_id="test-anomaly-001",
@@ -196,7 +196,6 @@ def test_synthetic_detection_created():
         )
 
         # Monkeypatch scorer.score_one to return a very high score
-        original_score_one = scorer.score_one
         scorer.score_one = lambda features, entity=None: 0.95  # above 0.85 threshold
         scorer.learn_one = MagicMock()
         scorer.save_model = MagicMock()

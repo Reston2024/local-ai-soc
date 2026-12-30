@@ -50,6 +50,7 @@ async def init_collectors(
     if settings.OSQUERY_ENABLED:
         try:
             from pathlib import Path as _Path
+
             from ingestion.osquery_collector import OsqueryCollector
 
             _collector = OsqueryCollector(
@@ -77,6 +78,7 @@ async def init_collectors(
     if settings.FIREWALL_ENABLED:
         try:
             from pathlib import Path as _FWPath
+
             from ingestion.jobs.firewall_collector import FirewallCollector as _FWCollector
             from ingestion.loader import IngestionLoader as _FWLoader
 
@@ -108,8 +110,26 @@ async def init_collectors(
     # ------------------------------------------------------------------
     if settings.MALCOLM_ENABLED:
         try:
+            from backend.core.tls import resolve_tls_verify
             from ingestion.jobs.malcolm_collector import MalcolmCollector as _MCCollector
             from ingestion.loader import IngestionLoader as _MCLoader
+
+            _mc_verify = resolve_tls_verify(
+                settings.MALCOLM_OPENSEARCH_URL,
+                settings.MALCOLM_OPENSEARCH_VERIFY_SSL,
+                "malcolm_opensearch",
+                ca_bundle=settings.INTERNAL_CA_BUNDLE,
+                allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+            )
+            _ubuntu_verify: bool | str = True
+            if settings.UBUNTU_NORMALIZER_URL.strip():
+                _ubuntu_verify = resolve_tls_verify(
+                    settings.UBUNTU_NORMALIZER_URL,
+                    settings.UBUNTU_NORMALIZER_SSL_VERIFY,
+                    "ubuntu_normalizer",
+                    ca_bundle=settings.INTERNAL_CA_BUNDLE,
+                    allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+                )
 
             _mc_loader = _MCLoader(stores=stores, ollama_client=ollama, asset_store=asset_store)
             _mc_collector = _MCCollector(
@@ -119,7 +139,10 @@ async def init_collectors(
                 opensearch_url=settings.MALCOLM_OPENSEARCH_URL,
                 opensearch_user=settings.MALCOLM_OPENSEARCH_USER,
                 opensearch_pass=settings.MALCOLM_OPENSEARCH_PASS,
-                verify_ssl=settings.MALCOLM_OPENSEARCH_VERIFY_SSL,
+                verify_ssl=_mc_verify,
+                ubuntu_normalizer_url=settings.UBUNTU_NORMALIZER_URL,
+                ubuntu_normalizer_verify_ssl=_ubuntu_verify,
+                allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
             )
             malcolm_task: asyncio.Task = asyncio.ensure_future(_mc_collector.run())
             tasks.append(malcolm_task)

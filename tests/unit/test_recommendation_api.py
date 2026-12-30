@@ -60,7 +60,9 @@ def _make_db_row(rec_id: str, case_id: str, status: str = "draft") -> tuple:
         "high",                                  # inference_confidence
         "llama3:8b",                             # model_id
         str(uuid4()),                            # model_run_id
-        json.dumps({"method": "regex-v1", "passed": True, "flagged_patterns": [], "audit_log_id": str(uuid4())}),  # prompt_inspection
+        json.dumps(
+            {"method": "regex-v1", "passed": True, "flagged_patterns": [], "audit_log_id": str(uuid4())}
+        ),  # prompt_inspection
         "2026-01-01T00:00:00+00:00",             # generated_at
         False,                                   # analyst_approved
         "",                                      # approved_by
@@ -230,7 +232,12 @@ def _make_rec(
         "recommendation_id": str(uuid4()),
         "analyst_approved": analyst_approved,
         "inference_confidence": confidence,
-        "prompt_inspection": {"method": "regex-v1", "passed": passed, "flagged_patterns": [], "audit_log_id": str(uuid4())},
+        "prompt_inspection": {
+            "method": "regex-v1",
+            "passed": passed,
+            "flagged_patterns": [],
+            "audit_log_id": str(uuid4()),
+        },
         "expires_at": expires_at,
         "status": "draft",
     }

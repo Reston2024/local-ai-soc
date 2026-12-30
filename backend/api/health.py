@@ -1,7 +1,7 @@
 """
 Health check endpoint.
 
-GET /health — returns component status for Ollama, DuckDB, Chroma, SQLite.
+GET /health — returns component status for Ollama, DuckDB, Vectors, SQLite.
 
 Auth model:
 - GET /health/ping    — unauthenticated liveness probe (Caddy health_uri).
@@ -17,7 +17,7 @@ Response schema:
   "components": {
     "ollama":  {"status": "ok"|"error", "detail": "..."},
     "duckdb":  {"status": "ok"|"error", "detail": "..."},
-    "chroma":  {"status": "ok"|"error", "detail": "..."},
+    "vectors": {"status": "ok"|"error", "detail": "..."},
     "sqlite":  {"status": "ok"|"error", "detail": "..."}
   },
   "timestamp": "<ISO-8601>"
@@ -30,9 +30,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Security
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends, HTTPException, Request, Security
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.core.auth import verify_token
 from backend.core.config import settings
@@ -46,7 +46,6 @@ _optional_bearer = HTTPBearer(auto_error=False)
 async def _optional_operator(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Security(_optional_bearer),
-    token: str | None = Query(default=None),
 ) -> bool:
     """Return True when the request carries valid credentials; never raises 401."""
     # Honour app.dependency_overrides[verify_token] (used by the test suite).
@@ -54,7 +53,7 @@ async def _optional_operator(
     if override is not None:
         return True
     try:
-        await verify_token(request, credentials, token, None)
+        await verify_token(request, credentials, None)
         return True
     except HTTPException:
         return False
@@ -150,14 +149,14 @@ async def _check_duckdb(request: Request) -> dict[str, Any]:
         return {"status": "error", "detail": "component unavailable"}
 
 
-async def _check_chroma(request: Request) -> dict[str, Any]:
-    """Verify Chroma by listing collections."""
+async def _check_vectors(request: Request) -> dict[str, Any]:
+    """Verify embedded DuckDB vector store by listing collections."""
     try:
         stores = request.app.state.stores
-        collections = await stores.chroma.list_collections_async()
-        return {"status": "ok", "collections": collections, "mode": stores.chroma.mode}
+        collections = await stores.vectors.list_collections_async()
+        return {"status": "ok", "collections": collections, "mode": stores.vectors.mode}
     except Exception as exc:
-        log.error("Health check failed for chroma: %s", str(exc))
+        log.error("Health check failed for vectors: %s", str(exc))
         return {"status": "error", "detail": "component unavailable"}
 
 
@@ -223,9 +222,22 @@ async def _check_misp(request: Request) -> dict[str, Any]:
 async def _check_spiderfoot() -> dict:
     """Ping SpiderFoot container on port 5001."""
     try:
-        from backend.services.spiderfoot_client import SpiderFootClient
         from backend.core.config import settings
-        client = SpiderFootClient(base_url=settings.SPIDERFOOT_BASE_URL)
+        from backend.core.tls import resolve_tls_verify
+        from backend.services.spiderfoot_client import SpiderFootClient
+
+        sf_verify = resolve_tls_verify(
+            settings.SPIDERFOOT_BASE_URL,
+            settings.SPIDERFOOT_SSL_VERIFY,
+            "spiderfoot",
+            ca_bundle=settings.INTERNAL_CA_BUNDLE,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
+        client = SpiderFootClient(
+            base_url=settings.SPIDERFOOT_BASE_URL,
+            verify=sf_verify,
+            allow_plaintext_lan=settings.ALLOW_PLAINTEXT_LAN_HTTP,
+        )
         alive = await client.ping()
         return {"status": "ok" if alive else "unreachable", "port": 5001}
     except Exception as exc:
@@ -335,7 +347,7 @@ async def network_health() -> JSONResponse:
         ok = await asyncio.to_thread(_tcp_check, host, port)
         return label, {"status": "up" if ok else "down", "host": host, "port": port}
 
-    results = await asyncio.gather(*[_check(l, h, p) for l, h, p in checks])
+    results = await asyncio.gather(*[_check(lbl, h, p) for lbl, h, p in checks])
     for label, info in results:
         devices[label] = info
 
@@ -368,13 +380,13 @@ async def health(
     - unhealthy: core storage components (DuckDB, SQLite) failed
     """
     (
-        ollama_result, duckdb_result, chroma_result, sqlite_result,
+        ollama_result, duckdb_result, vectors_result, sqlite_result,
         hayabusa_result, chainsaw_result, misp_result, spiderfoot_result,
         thehive_result, reranker_result,
     ) = await asyncio.gather(
         _check_ollama(request),
         _check_duckdb(request),
-        _check_chroma(request),
+        _check_vectors(request),
         _check_sqlite(request),
         _check_hayabusa(request),
         _check_chainsaw(request),
@@ -388,7 +400,7 @@ async def health(
     components = {
         "ollama": ollama_result,
         "duckdb": duckdb_result,
-        "chroma": chroma_result,
+        "vectors": vectors_result,
         "sqlite": sqlite_result,
         "hayabusa": hayabusa_result,
         "chainsaw": chainsaw_result,
@@ -400,14 +412,14 @@ async def health(
 
     # Determine overall status:
     # - DuckDB and SQLite are critical storage layers
-    # - Chroma failure is degraded (RAG unavailable but events still work)
+    # - Vector store failure is degraded (RAG unavailable but events still work)
     # - Ollama failure is degraded (AI features unavailable)
     core_ok = (
         duckdb_result["status"] == "ok"
         and sqlite_result["status"] == "ok"
     )
     # Optional components: spiderfoot (on-demand OSINT), hayabusa/chainsaw (warning = binary present but no detections)
-    # These don't drive overall degraded status — only core storage + Ollama/Chroma matter.
+    # These don't drive overall degraded status — only core storage + Ollama/Vectors matter.
     optional_keys = {"spiderfoot", "hayabusa", "chainsaw", "thehive", "reranker"}
     all_ok = core_ok and all(
         v["status"] in ("ok", "warning") for k, v in components.items() if k not in optional_keys
@@ -428,7 +440,7 @@ async def health(
         overall=overall,
         ollama=ollama_result["status"],
         duckdb=duckdb_result["status"],
-        chroma=chroma_result["status"],
+        vectors=vectors_result["status"],
         sqlite=sqlite_result["status"],
     )
 

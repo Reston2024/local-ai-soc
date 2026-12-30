@@ -17,6 +17,7 @@ from typing import Any
 
 from backend.core.config import settings
 from backend.core.logging import get_logger
+from backend.core.tls import resolve_tls_verify
 from backend.stores.sqlite_store import conn_lock
 
 log = get_logger(__name__)
@@ -48,12 +49,37 @@ class TheHiveClient:
     sync contexts and unit tests).
     """
 
-    def __init__(self, url: str, api_key: str) -> None:
+    def __init__(
+        self,
+        url: str,
+        api_key: str,
+        verify: bool | str = True,
+        *,
+        ca_bundle: str = "",
+        allow_plaintext_lan: bool = False,
+    ) -> None:
         if TheHiveApi is None:
             raise ImportError(
                 "thehive4py is not installed. Run: uv add thehive4py==2.0.3"
             )
-        self._api = TheHiveApi(url=url, apikey=api_key)
+        if isinstance(verify, str):
+            resolved_verify: bool | str = resolve_tls_verify(
+                url,
+                True,
+                "thehive",
+                ca_bundle=verify,
+                allow_plaintext_lan=allow_plaintext_lan,
+            )
+        else:
+            resolved_verify = resolve_tls_verify(
+                url,
+                verify,
+                "thehive",
+                ca_bundle=ca_bundle,
+                allow_plaintext_lan=allow_plaintext_lan,
+            )
+        self._verify = resolved_verify
+        self._api = TheHiveApi(url=url, apikey=api_key, verify=resolved_verify)
 
     def ping(self, timeout: float = 5.0) -> bool:
         """Return True if TheHive is reachable (synchronous).

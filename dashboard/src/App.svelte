@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import './app.css'
-  import { api, type Playbook } from './lib/api.ts'
+  import { api, clearApiToken, getApiToken, onAuthRequired, type Playbook } from './lib/api.ts'
   import EventsView from './views/EventsView.svelte'
   import DetectionsView from './views/DetectionsView.svelte'
   import GraphView from './views/GraphView.svelte'
@@ -27,6 +27,7 @@
   import CommandPalette from './components/CommandPalette.svelte'
   import LiveHeader from './components/LiveHeader.svelte'
   import CoPilot from './components/CoPilot.svelte'
+  import SignInModal from './components/SignInModal.svelte'
   import type { ViewId } from './lib/tokens.ts'
 
   type View =
@@ -46,6 +47,11 @@
   let postureScore = $state(100) // 0–100; updated once detections load
   let paletteOpen  = $state(false)
   let copilotOpen  = $state(false)
+  let authModalOpen = $state(false)
+  let authModalTotpRequired = $state(false)
+  let authModalMessage = $state('')
+  let isSignedIn = $state(Boolean(getApiToken()))
+  let authGeneration = $state(0)
 
   function handleInvestigate(detectionId: string) {
     investigatingId = detectionId
@@ -108,7 +114,44 @@
     return () => window.removeEventListener('keydown', handleGlobalKey)
   })
 
-  function handlePaletteNavigate(view: ViewId) {
+  // Subscribe to HTTP 401 auth prompts from api.ts
+  $effect(() => {
+    return onAuthRequired((detail) => {
+      if (detail.totpRequired) {
+        authModalTotpRequired = true
+        authModalMessage = detail.message
+      } else if (!authModalOpen) {
+        authModalTotpRequired = false
+        authModalMessage = detail.message
+      }
+      authModalOpen = true
+    })
+  })
+
+  function handleOpenSignIn() {
+    authModalTotpRequired = false
+    authModalMessage = ''
+    authModalOpen = true
+  }
+
+  function handleSignOut() {
+    clearApiToken()
+    isSignedIn = false
+    authModalTotpRequired = false
+    authModalMessage = ''
+    authModalOpen = true
+  }
+
+  function handleAuthSuccess() {
+    authModalOpen = false
+    authModalTotpRequired = false
+    authModalMessage = ''
+    isSignedIn = Boolean(getApiToken())
+    authGeneration += 1
+    refreshNetworkHealth()
+  }
+
+  function handlePaletteNavigate(view: ViewId | string) {
     currentView = view as View
   }
 
@@ -223,6 +266,9 @@
     postureScore={postureScore}
     networkDevices={networkDevices}
     currentView={currentView}
+    isSignedIn={isSignedIn}
+    onSignIn={handleOpenSignIn}
+    onSignOut={handleSignOut}
     onOpenPalette={() => { paletteOpen = true }}
   />
 
@@ -360,71 +406,77 @@
 
   <!-- Main content -->
   <main class="main-content">
-    {#if currentView === 'overview'}
-      <OverviewView healthStatus={healthStatus} networkDevices={networkDevices} />
-    {:else if currentView === 'detections'}
-      <DetectionsView onInvestigate={handleInvestigate} onPostureUpdate={handlePostureUpdate} onSuggestPlaybook={handleSuggestPlaybook} />
-    {:else if currentView === 'investigation'}
-      <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
-        <div style="display:flex;justify-content:flex-end;padding:6px 16px;flex-shrink:0;border-bottom:1px solid var(--border);background:var(--bg-secondary);">
-          <button
-            style="font-size:11px;padding:4px 10px;border-radius:4px;background:rgba(251,191,36,0.15);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);cursor:pointer;"
-            onclick={() => handleGenerateReport({ caseId: investigatingId })}
-          >Generate Report</button>
+    {#key authGeneration}
+      {#if currentView === 'overview'}
+        <OverviewView healthStatus={healthStatus} networkDevices={networkDevices} />
+      {:else if currentView === 'detections'}
+        <DetectionsView onInvestigate={handleInvestigate} onPostureUpdate={handlePostureUpdate} onSuggestPlaybook={handleSuggestPlaybook} />
+      {:else if currentView === 'investigation'}
+        <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
+          <div style="display:flex;justify-content:flex-end;padding:6px 16px;flex-shrink:0;border-bottom:1px solid var(--border);background:var(--bg-secondary);">
+            <button
+              style="font-size:11px;padding:4px 10px;border-radius:4px;background:rgba(251,191,36,0.15);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);cursor:pointer;"
+              onclick={() => handleGenerateReport({ caseId: investigatingId })}
+            >Generate Report</button>
+          </div>
+          <InvestigationView
+            investigationId={investigatingId}
+            onOpenInGraph={handleOpenInGraph}
+            onRunPlaybook={handleRunPlaybook}
+          />
         </div>
-        <InvestigationView
-          investigationId={investigatingId}
-          onOpenInGraph={handleOpenInGraph}
-          onRunPlaybook={handleRunPlaybook}
+      {:else if currentView === 'events'}
+        <EventsView />
+      {:else if currentView === 'graph'}
+        <GraphView
+          focusEntityId={graphFocusEntityId}
+          onNavigateInvestigation={handleNavigateInvestigation}
         />
-      </div>
-    {:else if currentView === 'events'}
-      <EventsView />
-    {:else if currentView === 'graph'}
-      <GraphView
-        focusEntityId={graphFocusEntityId}
-        onNavigateInvestigation={handleNavigateInvestigation}
-      />
-    {:else if currentView === 'query'}
-      <QueryView />
-    {:else if currentView === 'ingest'}
-      <IngestView />
-    {:else if currentView === 'intel'}
-      <ThreatIntelView />
-    {:else if currentView === 'hunting'}
-      <HuntingView />
-    {:else if currentView === 'playbooks'}
-      <PlaybooksView
-        investigationId={playbookInvestigationId}
-        activeInvestigationId={playbookInvestigationId}
-        triggerTechnique={playbookTriggerTechnique}
-        onGenerateReport={handleGenerateReport}
-      />
-    {:else if currentView === 'reports'}
-      <ReportsView initialTab={reportsInitialTab} initialCaseId={reportsInitialCaseId} initialRunId={reportsInitialRunId} />
-    {:else if currentView === 'assets'}
-      <AssetsView />
-    {:else if currentView === 'provenance'}
-      <ProvenanceView />
-    {:else if currentView === 'recommendations'}
-      <RecommendationsView />
-    {:else if currentView === 'settings'}
-      <SettingsView />
-    {:else if currentView === 'map'}
-      <div style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;">
-        <MapView />
-      </div>
-    {:else if currentView === 'attack-coverage'}
-      <AttackCoverageView />
-    {:else if currentView === 'atomics'}
-      <AtomicsView />
-    {:else if currentView === 'anomaly'}
-      <AnomalyView />
-    {:else if currentView === 'performance'}
-      <PerformanceView />
-    {:else if currentView === 'privacy'}
-      <PrivacyView />
-    {/if}
+      {:else if currentView === 'query'}
+        <QueryView />
+      {:else if currentView === 'ingest'}
+        <IngestView />
+      {:else if currentView === 'intel'}
+        <ThreatIntelView />
+      {:else if currentView === 'hunting'}
+        <HuntingView />
+      {:else if currentView === 'playbooks'}
+        <PlaybooksView
+          investigationId={playbookInvestigationId}
+          activeInvestigationId={playbookInvestigationId}
+          triggerTechnique={playbookTriggerTechnique}
+          onGenerateReport={handleGenerateReport}
+        />
+      {:else if currentView === 'reports'}
+        <ReportsView initialTab={reportsInitialTab} initialCaseId={reportsInitialCaseId} initialRunId={reportsInitialRunId} />
+      {:else if currentView === 'assets'}
+        <AssetsView />
+      {:else if currentView === 'provenance'}
+        <ProvenanceView />
+      {:else if currentView === 'recommendations'}
+        <RecommendationsView />
+      {:else if currentView === 'settings'}
+        <SettingsView
+          isSignedIn={isSignedIn}
+          onSignIn={handleOpenSignIn}
+          onSignOut={handleSignOut}
+        />
+      {:else if currentView === 'map'}
+        <div style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;">
+          <MapView />
+        </div>
+      {:else if currentView === 'attack-coverage'}
+        <AttackCoverageView />
+      {:else if currentView === 'atomics'}
+        <AtomicsView />
+      {:else if currentView === 'anomaly'}
+        <AnomalyView />
+      {:else if currentView === 'performance'}
+        <PerformanceView />
+      {:else if currentView === 'privacy'}
+        <PrivacyView />
+      {/if}
+    {/key}
   </main>
 
   <!-- ③ AI Co-Pilot right rail -->
@@ -444,6 +496,15 @@
     onNavigate={handlePaletteNavigate}
     onInvestigate={handleInvestigate}
     onOpenInGraph={handleOpenInGraph}
+  />
+
+  <!-- Operator Sign-In + conditional TOTP modal -->
+  <SignInModal
+    open={authModalOpen}
+    totpRequired={authModalTotpRequired}
+    initialMessage={authModalMessage}
+    onSuccess={handleAuthSuccess}
+    onClose={() => { authModalOpen = false; isSignedIn = Boolean(getApiToken()) }}
   />
 
 </div>

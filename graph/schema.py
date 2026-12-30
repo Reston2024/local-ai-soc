@@ -16,7 +16,7 @@ ENTITY_TYPES: list[str] = [
     "user",               # Windows / Linux user account (ECS: user.name, user.domain)
     "process",            # Running process instance (ECS: process.name, process.pid, process.executable)
     "file",               # File on disk (PE, script, document, …)
-    "network_connection", # A specific connection tuple (src:port → dst:port) (ECS: network.protocol, source/destination.ip)
+    "network_connection", # Connection tuple (src:port → dst:port; ECS: network.protocol, source/destination.ip)
     "domain",             # Fully-qualified domain name (ECS: dns.question.name)
     "ip",                 # IP address (v4 or v6) (ECS: destination.ip)
     "detection",          # A detection/alert produced by a rule

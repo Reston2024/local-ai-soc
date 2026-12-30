@@ -4,8 +4,15 @@ Application configuration loaded from environment / .env file.
 Uses pydantic-settings for type-validated settings with .env file support.
 """
 
+import secrets
+from pathlib import Path
+
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from backend.core.tls import is_loopback_url, resolve_tls_verify
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 class Settings(BaseSettings):
@@ -34,7 +41,7 @@ class Settings(BaseSettings):
     # Ollama
     OLLAMA_HOST: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "qwen3:14b"
-    OLLAMA_EMBED_MODEL: str = "mxbai-embed-large"
+    OLLAMA_EMBED_MODEL: str = "bge-m3"
     # Cybersecurity-specialised model (ADR-020) — used for investigation/triage prompts
     # Falls back to OLLAMA_MODEL if foundation-sec:8b is not pulled
     OLLAMA_CYBERSEC_MODEL: str = "foundation-sec:8b"
@@ -71,10 +78,10 @@ class Settings(BaseSettings):
 
     # Malcolm NSM OpenSearch collector (Phase 27)
     MALCOLM_ENABLED: bool = False  # Default OFF — set True in .env when Malcolm is on LAN
-    MALCOLM_OPENSEARCH_URL: str = "https://192.168.1.22:9200"
+    MALCOLM_OPENSEARCH_URL: str = "https://malcolm.local:9200"
     MALCOLM_OPENSEARCH_USER: str = "malcolm_internal"
     MALCOLM_OPENSEARCH_PASS: str = ""  # Set MALCOLM_OPENSEARCH_PASS in .env — never hardcode
-    MALCOLM_OPENSEARCH_VERIFY_SSL: bool = False  # Intentional — Malcolm uses self-signed TLS
+    MALCOLM_OPENSEARCH_VERIFY_SSL: bool = True  # Fail-closed; set INTERNAL_CA_BUNDLE for private CA
     MALCOLM_POLL_INTERVAL: int = 30  # seconds between OpenSearch polls
 
     # Windows Event Log live collection (Sysmon + Security + PowerShell + WMI)
@@ -104,9 +111,10 @@ class Settings(BaseSettings):
     ENFORCEMENT_REQUIRE_APPROVAL: bool = True    # always require human confirm
 
     # Ubuntu normalization pipeline (Phase 31)
-    # Set UBUNTU_NORMALIZER_URL=http://192.168.1.22:8080 in .env to enable.
+    # Set UBUNTU_NORMALIZER_URL=https://normalizer.local:8080 in .env to enable.
     # Empty string = Ubuntu poll disabled (default for systems without Ubuntu N150).
-    UBUNTU_NORMALIZER_URL: str = ""          # e.g. "http://192.168.1.22:8080"
+    UBUNTU_NORMALIZER_URL: str = ""          # e.g. "https://normalizer.local:8080"
+    UBUNTU_NORMALIZER_SSL_VERIFY: bool = True
     UBUNTU_NORMALIZER_POLL_INTERVAL: int = 60  # seconds between Ubuntu polls
 
     # Phase 32 — OSINT API keys (all optional — graceful skip if unset)
@@ -127,12 +135,6 @@ class Settings(BaseSettings):
     MONITOR_FIREWALL_HOST: str = ""     # e.g. "192.168.1.1:444"
     MONITOR_GMKTEC_HOST: str = ""       # e.g. "192.168.1.22:9200"
 
-    # ChromaDB — remote HTTP client (preferred) vs local PersistentClient (fallback)
-    # Set CHROMA_URL to point at a remote Chroma server (e.g. http://192.168.1.22:8200).
-    # Leave empty to use local PersistentClient at DATA_DIR/chroma.
-    CHROMA_URL: str = ""          # e.g. "http://192.168.1.22:8200"
-    CHROMA_TOKEN: str = ""        # Bearer token for remote Chroma (X-Chroma-Token header)
-
     # Phase 42: Streaming behavioral profiles
     ANOMALY_THRESHOLD: float = 0.7     # Score above this triggers synthetic detection
     ANOMALY_MODEL_DIR: str = "data/anomaly_models"  # Per-entity model storage
@@ -142,33 +144,37 @@ class Settings(BaseSettings):
     CORRELATION_LOOKBACK_HOURS: int = 2          # Window of events to analyze
     CORRELATION_DEDUP_WINDOW_MINUTES: int = 60   # Suppress repeat correlation alerts
 
-    # Authentication — default is non-empty so auth is ON by default.
-    # Set AUTH_TOKEN= in .env to override. An empty string is treated as
-    # misconfiguration and will cause ALL requests to be rejected.
-    # The value "dev-only-bypass" is the explicit local dev bypass — all other
-    # tokens shorter than 32 characters are rejected at startup.
-    AUTH_TOKEN: str = "changeme"
+    # Authentication & download-token signing
+    # SIGNING_SECRET signs short-lived download tokens (?dl=). Must be >= 32 chars
+    # when DEV_AUTH_BYPASS=False. When DEV_AUTH_BYPASS=True on a loopback HOST and
+    # SIGNING_SECRET is empty, an ephemeral 32-byte hex secret is generated at
+    # Settings construction time.
+    SIGNING_SECRET: str = ""
+    DEV_AUTH_BYPASS: bool = False
 
-    # Legacy admin path TOTP secret — empty string disables the legacy path entirely.
-    # Set LEGACY_TOTP_SECRET=<base32-secret> in .env to enable the legacy admin path
-    # with TOTP MFA. Leave empty (default) to disable the legacy path completely.
-    LEGACY_TOTP_SECRET: str = ""
+    # Internal TLS & Plaintext LAN Guard (NSA 2026 ZIGs)
+    # Provide INTERNAL_CA_BUNDLE=/path/to/ca.pem for private LAN CAs.
+    # Plaintext http:// to non-loopback hosts is rejected unless ALLOW_PLAINTEXT_LAN_HTTP=True.
+    INTERNAL_CA_BUNDLE: str = ""
+    ALLOW_PLAINTEXT_LAN_HTTP: bool = False
 
     # Phase 51: SpiderFoot OSINT investigation platform
     SPIDERFOOT_BASE_URL: str = "http://localhost:5001"
+    SPIDERFOOT_SSL_VERIFY: bool = True
 
     # Phase 50: MISP Threat Intelligence
     MISP_ENABLED: bool = False            # OFF until MISP is deployed on GMKtec
-    MISP_URL: str = "http://192.168.1.22:8080"
+    MISP_URL: str = "https://misp.local:8443"
     MISP_KEY: str = ""                    # 40-char hex API key from MISP web UI
-    MISP_SSL_VERIFY: bool = False         # False for LAN self-signed cert
+    MISP_SSL_VERIFY: bool = True          # Fail-closed; set INTERNAL_CA_BUNDLE for private CA
     MISP_SYNC_INTERVAL_SEC: int = 21600   # 6-hour sync cycle
     MISP_SYNC_LAST_HOURS: int = 24        # Pull attrs updated in last N hours
 
     # Phase 52: TheHive Case Management
-    THEHIVE_URL: str = "http://192.168.1.22:9000"
+    THEHIVE_URL: str = "https://thehive.local:9000"
     THEHIVE_API_KEY: str = ""                 # Set in .env when TheHive deployed
     THEHIVE_ENABLED: bool = False             # Set True when TheHive running on GMKtec
+    THEHIVE_SSL_VERIFY: bool = True           # Fail-closed; set INTERNAL_CA_BUNDLE for private CA
     THEHIVE_SUPPRESS_RULES: list[str] = []   # Rule IDs that skip auto-case creation
 
     # Phase 54: Reranker microservice (bge-reranker-v2-m3)
@@ -194,29 +200,91 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     @model_validator(mode="after")
-    def reject_default_auth_token(self) -> "Settings":
-        """Reject startup if AUTH_TOKEN is the default 'changeme' or is weak.
+    def validate_auth_settings(self) -> "Settings":
+        """Enforce loopback-only DEV_AUTH_BYPASS and strong SIGNING_SECRET.
 
         Raises ValueError so pydantic wraps it in ValidationError at Settings()
         construction time — never at request time.
-
-        The value 'dev-only-bypass' is explicitly allowed for local development
-        without a .env file. All other values shorter than 32 characters are rejected.
         """
-        token = self.AUTH_TOKEN
-        _ALLOWED_WEAK = {"dev-only-bypass"}
-        if token == "changeme":
+        if self.DEV_AUTH_BYPASS:
+            if self.HOST.strip().lower() not in _LOOPBACK_HOSTS:
+                raise ValueError(
+                    f"DEV_AUTH_BYPASS=True is only permitted on loopback hosts "
+                    f"({', '.join(sorted(_LOOPBACK_HOSTS))}), got HOST={self.HOST!r}."
+                )
+            secret = self.SIGNING_SECRET.strip()
+            if not secret:
+                self.SIGNING_SECRET = secrets.token_hex(32)
+                return self
+            if secret == "changeme":
+                raise ValueError(
+                    "SIGNING_SECRET is set to 'changeme'. "
+                    "Either leave SIGNING_SECRET empty in DEV_AUTH_BYPASS mode or generate a strong secret: "
+                    "python -c \"import secrets; print(secrets.token_hex(32))\""
+                )
+            if len(secret) < 32:
+                raise ValueError(
+                    f"SIGNING_SECRET is too short ({len(secret)} chars). "
+                    "Minimum 32 characters required (or leave empty in DEV_AUTH_BYPASS mode)."
+                )
+            return self
+
+        secret = self.SIGNING_SECRET.strip()
+        if not secret or secret == "changeme":
             raise ValueError(
-                "AUTH_TOKEN is set to the default 'changeme'. "
-                "Generate a strong token: python -c \"import secrets; print(secrets.token_hex(32))\" "
-                "and set AUTH_TOKEN=<token> in your .env file."
+                "SIGNING_SECRET is missing or set to 'changeme'. "
+                "Generate a strong secret: python -c \"import secrets; print(secrets.token_hex(32))\" "
+                "and set SIGNING_SECRET=<secret> in your .env file."
             )
-        if token not in _ALLOWED_WEAK and len(token) < 32:
+        if len(secret) < 32:
             raise ValueError(
-                f"AUTH_TOKEN is too short ({len(token)} chars). "
+                f"SIGNING_SECRET is too short ({len(secret)} chars). "
                 "Minimum 32 characters required. "
                 "Generate: python -c \"import secrets; print(secrets.token_hex(32))\""
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_tls_settings(self) -> "Settings":
+        """Validate internal TLS & plaintext LAN policy for enabled LAN services."""
+        bundle = self.INTERNAL_CA_BUNDLE.strip()
+        if bundle and not Path(bundle).is_file():
+            raise ValueError(f"INTERNAL_CA_BUNDLE not found: {bundle}")
+
+        enabled_lan_services: list[tuple[str, bool, str]] = []
+        if self.MALCOLM_ENABLED:
+            enabled_lan_services.append(
+                (self.MALCOLM_OPENSEARCH_URL, self.MALCOLM_OPENSEARCH_VERIFY_SSL, "malcolm_opensearch")
+            )
+        if self.MISP_ENABLED:
+            enabled_lan_services.append(
+                (self.MISP_URL, self.MISP_SSL_VERIFY, "misp")
+            )
+        if self.THEHIVE_ENABLED:
+            enabled_lan_services.append(
+                (self.THEHIVE_URL, self.THEHIVE_SSL_VERIFY, "thehive")
+            )
+        if self.UBUNTU_NORMALIZER_URL.strip():
+            enabled_lan_services.append(
+                (self.UBUNTU_NORMALIZER_URL, self.UBUNTU_NORMALIZER_SSL_VERIFY, "ubuntu_normalizer")
+            )
+        if self.SPIDERFOOT_BASE_URL.strip() and not is_loopback_url(self.SPIDERFOOT_BASE_URL):
+            enabled_lan_services.append(
+                (self.SPIDERFOOT_BASE_URL, self.SPIDERFOOT_SSL_VERIFY, "spiderfoot")
+            )
+
+        for url, verify_flag, service_name in enabled_lan_services:
+            try:
+                resolve_tls_verify(
+                    url,
+                    verify_flag,
+                    service_name,
+                    ca_bundle=self.INTERNAL_CA_BUNDLE,
+                    allow_plaintext_lan=self.ALLOW_PLAINTEXT_LAN_HTTP,
+                )
+            except FileNotFoundError as exc:
+                raise ValueError(str(exc)) from exc
+
         return self
 
     @field_validator("OLLAMA_HOST", mode="before")
