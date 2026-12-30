@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from backend.api.query import verify_citations
 from backend.core.logging import get_logger
 from ingestion.normalizer import _scrub_injection
+from prompts.copilot import SYSTEM as _COPILOT_SYSTEM
+from prompts.copilot import TEMPLATE_NAME, TEMPLATE_SHA256
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/api/investigations", tags=["investigations"])
@@ -41,11 +43,6 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_chat_inv ON chat_messages (investigation_id);
 """
-
-_COPILOT_SYSTEM = """You are an expert cybersecurity analyst AI Copilot embedded in a SOC investigation platform.
-You are given context about an ongoing security investigation.
-Answer the analyst's question concisely. Identify relevant MITRE ATT&CK techniques when applicable.
-If you are uncertain, say so. Do not fabricate event IDs or hostnames."""
 
 # ---------------------------------------------------------------------------
 # Models
@@ -157,32 +154,71 @@ async def chat_stream(
             "user",
             body.question,
         )
-        async for token in ollama.stream_generate_iter(
-            prompt,
-            system=_COPILOT_SYSTEM,
-            use_cybersec_model=True,  # routes to foundation-sec:8b
-        ):
+        # Extract event IDs from context for citation verification and provenance grounding
+        _id_pattern = re.compile(
+            r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+            re.IGNORECASE,
+        )
+        context_ids_found = _id_pattern.findall(context)
+        operator_id = getattr(request.state, "operator_id", "system")
+        out_ctx: dict[str, object] = {}
+
+        token_queue: asyncio.Queue[str | None | BaseException] = asyncio.Queue()
+
+        def _on_token(token: str) -> None:
             full_tokens.append(token)
-            yield f"data: {json.dumps({'token': token})}\n\n"
+            token_queue.put_nowait(token)
+
+        async def _run_stream() -> None:
+            try:
+                await ollama.stream_generate(
+                    prompt,
+                    system=_COPILOT_SYSTEM,
+                    on_token=_on_token,
+                    use_cybersec_model=True,  # routes to foundation-sec:8b
+                    operator_id=operator_id,
+                    prompt_template_name=TEMPLATE_NAME,
+                    prompt_template_sha256=TEMPLATE_SHA256,
+                    grounding_event_ids=context_ids_found,
+                    out_context=out_ctx,
+                )
+            except BaseException as exc:
+                token_queue.put_nowait(exc)
+            finally:
+                token_queue.put_nowait(None)
+
+        stream_task = asyncio.create_task(_run_stream())
+        try:
+            while True:
+                item = await token_queue.get()
+                if item is None:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                yield f"data: {json.dumps({'token': item})}\n\n"
+        finally:
+            if not stream_task.done():
+                stream_task.cancel()
+            await asyncio.gather(stream_task, return_exceptions=True)
+
+        full_response = "".join(full_tokens)
         # Persist assistant response after stream completes
         asyncio.create_task(
             asyncio.to_thread(
                 stores.sqlite.insert_chat_message,
                 investigation_id,
                 "assistant",
-                "".join(full_tokens),
+                full_response,
             )
         )
-        # Extract event IDs from context for citation verification
-        # Context lines contain investigation_id and timeline entries
-        _id_pattern = re.compile(
-            r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
-            re.IGNORECASE,
-        )
-        context_ids_found = _id_pattern.findall(context)
-        full_response = "".join(full_tokens)
         citation_ok = verify_citations(full_response, context_ids_found)
-        yield f"data: {json.dumps({'done': True, 'citation_verified': citation_ok})}\n\n"
+        done_payload: dict[str, object] = {
+            "done": True,
+            "citation_verified": citation_ok,
+        }
+        if out_ctx.get("audit_id"):
+            done_payload["audit_id"] = out_ctx["audit_id"]
+        yield f"data: {json.dumps(done_payload)}\n\n"
 
     return StreamingResponse(
         event_stream(),
