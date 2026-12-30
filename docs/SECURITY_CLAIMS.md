@@ -34,7 +34,7 @@ test, it is explicitly marked **UNTESTED**, **IMPLICIT**, or **PARTIAL**.
 
 | Claim | Implementing Code | Verifying Test | Status |
 |-------|-------------------|----------------|--------|
-| All 5 LAN integrations (`Malcolm`, `MISP`, `TheHive`, `SpiderFoot`, `Ubuntu normalizer`) default to `https://` and `*_SSL_VERIFY=True` | `backend/core/config.py`, `backend/core/tls.py` | `tests/security/test_tls_policy.py::test_defaults_are_fail_closed` | ✅ TESTED |
+| All 5 LAN clients (`Malcolm`, `MISP`, `TheHive`, `SpiderFoot`, `Ubuntu normalizer`) default to `*_SSL_VERIFY=True` and fail closed on non-loopback plaintext `http://` (Malcolm, MISP, and TheHive default to `https://`; SpiderFoot defaults to loopback `http://localhost:5001`; Ubuntu normalizer is blank/disabled by default) | `backend/core/config.py`, `backend/core/tls.py` | `tests/security/test_tls_policy.py::test_defaults_are_fail_closed` | ✅ TESTED |
 | Non-loopback plaintext `http://` rejected at startup unless `ALLOW_PLAINTEXT_LAN_HTTP=True` (logs structured warning) | `backend/core/tls.py` `resolve_tls_verify()`, `backend/core/config.py` `validate_tls_settings()` | `tests/security/test_tls_policy.py::test_non_loopback_http_rejected_by_default`, `test_non_loopback_http_allowed_with_explicit_opt_in_and_warning`, `test_settings_rejects_enabled_plaintext_lan_service` | ✅ TESTED |
 | Loopback `http://` (`127.0.0.1`, `::1`, `localhost`) permitted for local Ollama/Reranker | `backend/core/tls.py` `is_loopback_url()` | `tests/security/test_tls_policy.py::test_loopback_http_allowed_ipv4_ipv6_localhost` | ✅ TESTED |
 | Private CA bundle (`INTERNAL_CA_BUNDLE`) propagated to all LAN clients and fails fast if missing | `backend/core/tls.py`, `backend/startup/collectors.py`, `backend/api/perf.py`, `backend/services/intel/misp_sync.py`, `backend/services/thehive_client.py`, `backend/services/spiderfoot_client.py` | `tests/security/test_tls_policy.py::test_ca_bundle_resolved_when_present_and_fails_when_missing`, `test_lan_clients_propagate_ca_bundle_and_guard_plaintext`, `test_settings_rejects_missing_ca_bundle` | ✅ TESTED |
@@ -61,7 +61,7 @@ test, it is explicitly marked **UNTESTED**, **IMPLICIT**, or **PARTIAL**.
 | DuckDB external access disabled (`events.duckdb` and embedded `vectors.duckdb`) | `backend/stores/duckdb_store.py`, `backend/stores/vector_store.py` — `enable_external_access=false` on all connections | `tests/unit/test_duckdb_store.py`, `tests/unit/test_vector_store.py` | ✅ TESTED |
 | DuckDB writes serialized safely (no concurrent write races) | `backend/stores/duckdb_store.py` `execute_write()`; `backend/stores/vector_store.py` write lock | `tests/unit/test_duckdb_store.py`, `tests/unit/test_vector_store.py` | ✅ TESTED |
 | Vector collection deletion guarded by `_admin_override=True` + Sigma meta-rule | `backend/stores/vector_store.py` `delete_collection()`, `detections/sigma/meta/collection_delete.yml` | `tests/unit/test_vector_store.py`, `tests/sigma_smoke/test_meta_rules.py` | ✅ TESTED |
-| Sigma guard validates all rules at startup (no malformed rule execution) | `backend/services/sigma_guard.py` | `tests/unit/test_sigma_guard.py`, `tests/sigma_smoke/` | ✅ TESTED |
+| 0-rule guard on `POST /api/detect/run` (returns HTTP 422 if 0 Sigma rules loaded) + Sigma YAML parse smoke tests in CI | `backend/api/detect.py` (`POST /api/detect/run`), `detections/matcher.py` (Sigma rule loading/compilation) | `tests/unit/test_sigma_guard.py`, `tests/sigma_smoke/` | ✅ TESTED |
 
 ---
 
@@ -70,7 +70,7 @@ test, it is explicitly marked **UNTESTED**, **IMPLICIT**, or **PARTIAL**.
 | Claim | Implementing Code | Verifying Test | Status |
 |-------|-------------------|----------------|--------|
 | All Ollama calls logged to `logs/llm_audit.jsonl` | `backend/services/ollama_client.py` `_audit_log()` | `tests/unit/test_ollama_audit.py` | ✅ TESTED |
-| LLM responses include grounding score & provenance | `backend/services/llm_provenance.py` | `tests/unit/test_llm_provenance.py` | ✅ TESTED |
+| LLM responses include grounding score & provenance | `backend/stores/sqlite_store.py` (`record_llm_provenance()`), `backend/services/ollama_client.py`, `backend/api/provenance.py` | `tests/unit/test_llm_provenance.py` | ✅ TESTED |
 | Citation verification on analyst QA responses | `backend/api/query.py` `verify_citations()` | `tests/unit/test_explain_api.py`, `tests/ai/test_llm_safety.py::TestVerifyCitations` | ✅ TESTED |
 | Ollama model digest verified on startup | `backend/services/ollama_client.py` `verify_model_digest()`, `backend/core/config.py` | `tests/unit/test_ollama_client.py` | ✅ TESTED |
 | No hallucinated citations (live negative LLM probe) | `backend/api/query.py` | Unit citation verifier tested; no live LLM negative probe | ⚠️ UNTESTED |
