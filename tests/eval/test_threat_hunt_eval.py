@@ -4,8 +4,6 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
-import pytest
-
 from prompts import threat_hunt
 from tests.eval.conftest import MOCK_RESPONSE_TEXT, load_event_fixtures
 

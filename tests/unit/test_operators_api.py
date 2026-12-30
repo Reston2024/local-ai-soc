@@ -9,15 +9,14 @@ Test strategy:
 
 Each test class is isolated via its own `_build_app()` call.
 """
-import pytest
-from unittest.mock import MagicMock, patch
-from fastapi import FastAPI, Depends
+from unittest.mock import MagicMock
+
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from backend.api.operators import router as operators_router
 from backend.core.auth import verify_token
 from backend.core.rbac import OperatorContext
-
 
 # ---------------------------------------------------------------------------
 # Helpers

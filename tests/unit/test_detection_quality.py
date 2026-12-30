@@ -7,7 +7,6 @@ All tests mock the SQLite store and do not require a running server.
 from __future__ import annotations
 
 import sqlite3
-from unittest.mock import MagicMock
 
 import pytest
 

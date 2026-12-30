@@ -10,7 +10,6 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-
 # ---------------------------------------------------------------------------
 # Fixture helpers
 # ---------------------------------------------------------------------------
@@ -55,12 +54,12 @@ def _valid_payload(**overrides) -> dict:
 def _import_models():
     """Import all 6 exported classes from the recommendation model module."""
     from backend.models.recommendation import (
-        RecommendationArtifact,
-        PromptInspection,
-        RetrievalSources,
-        OverrideLog,
-        RecommendationCreate,
         ApproveRequest,
+        OverrideLog,
+        PromptInspection,
+        RecommendationArtifact,
+        RecommendationCreate,
+        RetrievalSources,
     )
     return RecommendationArtifact, PromptInspection, RetrievalSources, OverrideLog, RecommendationCreate, ApproveRequest
 
@@ -198,8 +197,9 @@ def test_recommendation_artifact_high_confidence_no_override_succeeds():
 def test_model_dump_validates_against_schema():
     """model_dump(mode='json', exclude_none=True) output is valid under the JSON Schema."""
     import json
-    import jsonschema
     from pathlib import Path
+
+    import jsonschema
 
     RecommendationArtifact, *_ = _import_models()
     artifact = RecommendationArtifact(**_valid_payload())

@@ -6,8 +6,7 @@ TDD RED phase: all tests fail with ImportError because hunt_engine.py does not e
 
 import pytest
 
-from backend.services.hunt_engine import HuntEngine, HuntResult, _rank_results, validate_hunt_sql
-
+from backend.services.hunt_engine import HuntResult, _rank_results, validate_hunt_sql
 
 # ---------------------------------------------------------------------------
 # validate_hunt_sql — allowed queries

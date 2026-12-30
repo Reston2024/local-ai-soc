@@ -2,14 +2,9 @@
 
 Tests are structured in RED→GREEN order following TDD workflow.
 """
-import asyncio
 from uuid import uuid4
 
-import pytest
-
-from backend.models.provenance import DetectionProvenanceRecord
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -65,8 +60,9 @@ def test_detection_provenance_fields():
 
 def test_detection_provenance_api():
     """GET /api/provenance/detection/{id} returns 200 with rule_sha256 and pysigma_version."""
+    from unittest.mock import MagicMock
+
     from fastapi.testclient import TestClient
-    from unittest.mock import MagicMock, patch
 
     detection_id = str(uuid4())
     prov_id = str(uuid4())
@@ -83,10 +79,11 @@ def test_detection_provenance_api():
         operator_id=None,
     )
 
+    from fastapi import FastAPI
+
     from backend.api.provenance import router as provenance_router
     from backend.core.auth import verify_token
     from backend.core.rbac import OperatorContext
-    from fastapi import FastAPI
 
     app = FastAPI()
     app.include_router(provenance_router)

@@ -34,14 +34,16 @@ from uuid import uuid4 as _uuid4
 from backend.core.deps import Stores
 from backend.core.logging import get_logger
 from backend.models.event import NormalizedEvent
+from backend.services.anomaly.scorer import AnomalyScorer
+from backend.services.anomaly.scorer import entity_key as _anomaly_entity_key
 from backend.services.attack.asset_store import AssetStore, _apply_asset_upsert
 from backend.services.intel.ioc_store import IocStore
-from backend.services.anomaly.scorer import AnomalyScorer, entity_key as _anomaly_entity_key
 from backend.services.ollama_client import OllamaClient
 from backend.stores.vector_store import DEFAULT_COLLECTION
+from ingestion.chainsaw_scanner import chainsaw_record_to_detection
+from ingestion.chainsaw_scanner import scan_evtx as chainsaw_scan_evtx
 from ingestion.entity_extractor import extract_entities_and_edges, extract_perimeter_entities
-from ingestion.hayabusa_scanner import scan_evtx, hayabusa_record_to_detection
-from ingestion.chainsaw_scanner import scan_evtx as chainsaw_scan_evtx, chainsaw_record_to_detection
+from ingestion.hayabusa_scanner import hayabusa_record_to_detection, scan_evtx
 from ingestion.normalizer import normalize_event
 from ingestion.registry import get_parser
 

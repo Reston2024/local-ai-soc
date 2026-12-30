@@ -8,9 +8,10 @@ P41-T05: osint_cache schema migration
 P41-T02: ipsum parser
 """
 from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-import sqlite3
-from unittest.mock import AsyncMock, patch, MagicMock
 
 pytestmark = pytest.mark.unit
 
@@ -33,7 +34,7 @@ except ImportError:
 
 # Guard: check ipsum parser function (local helper in osint.py)
 try:
-    from backend.services.osint import _parse_ipsum_line_local
+    from backend.services.osint import _parse_ipsum_line_local  # noqa: F401
     _IPSUM_PARSER_AVAILABLE = True
 except ImportError:
     _IPSUM_PARSER_AVAILABLE = False

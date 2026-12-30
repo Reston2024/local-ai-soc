@@ -17,13 +17,13 @@
 
 ---
 
-## Key Metrics (Verified 2026-12-29)
+## Key Metrics (Verified 2026-12-30)
 
 | Metric | Value | Notes |
 |--------|-------|-------|
-| **Test suites passing** | `1,438 passed`, `3 skipped`, `16 xpassed`, `0 failed`, `0 xfailed` | All 6 suites: `unit`, `security`, `scenarios`, `architecture`, `ai`, `sigma_smoke` |
+| **Test suites passing** | `1,461 passed`, `3 skipped`, `16 xpassed`, `0 failed`, `0 xfailed` | All 6 suites: `unit`, `security`, `scenarios`, `architecture`, `ai`, `sigma_smoke` |
 | **Security-critical coverage** | `91.19%` (`>= 80%` gate ✅) | `backend.core.auth` 94%, `ingestion.normalizer` 93%, `backend.api.ingest` 87% |
-| **Repo-wide coverage** | `66.11%` (target `70%` — pre-existing legacy debt) | Newly added v1.3 modules are 92–95% covered; legacy coverage expansion tracked as `TD-004` |
+| **Repo-wide coverage** | `71.51%` (`>= 70%` fail-closed gate ✅) | `TD-004` resolved; `ruff check .` 0 errors; both `ci.yml` and `compliance.yml` green |
 | **`pip-audit` CVEs** | `0` critical/high CVEs | `CVE-2026-4539` fixed in `pygments==2.21.1`; all 4 ChromaDB CVEs eliminated; 1 moderate upstream-unfixed advisory `CVE-2026-137940` (`pillow==13.0.0`, unreachable `PIL.ImageMath` path) documented in `governance/release_state.yaml` |
 | **`npm audit`** | `0` vulnerabilities | Node 24 LTS, Vite `8.4.6`, Svelte `5.63.1`, TypeScript `5.9.3` |
 | **CycloneDX SBOMs (`AG-001`)** | Python (CDX 1.6, 148 components) + Dashboard npm (CDX 1.5, 126 components) | Generated and uploaded as 90-day artifacts in `.github/workflows/compliance.yml` |
@@ -117,8 +117,8 @@
 | Component | Mode | Endpoint / Storage | Notes |
 |-----------|------|--------------------|-------|
 | DuckDB Event Store | Embedded (`2.0.1` LTS) | `data/events.duckdb` | `enable_external_access=false`, write queue |
-| `DuckDBVectorStore` | Embedded (`2.0.1` LTS) | `data/vectors.duckdb` | Replaces ChromaDB (0 CVEs); `array_cosine_similarity` + `_admin_override` guard |
-| SQLite Graph & Auth | Embedded (WAL) | `data/graph.sqlite3` | Entities, detections, operators (`bcrypt 5.1.0`), TOTP L2 replay cache, provenance |
+| `DuckDBVectorStore` | Embedded (`2.0.1` LTS) | `data/vectors.duckdb` | Replaces ChromaDB (0 CVEs); `list_cosine_similarity` + `_admin_override` guard |
+| SQLite Graph & Auth | Embedded (WAL) | `data/graph.db` | Entities, detections, operators (`bcrypt 5.1.0`), TOTP L2 replay cache, provenance |
 | Ollama Local AI | Native GPU | `http://127.0.0.1:11434` | `qwen3:14b`, `foundation-sec:8b`, `bge-m3` |
 | Passage Reranker | Optional microservice | `http://127.0.0.1:8100` | `BAAI/bge-reranker-v2-m3` (`scripts/start_reranker.py`) |
 | Caddy Reverse Proxy | Docker (digest-pinned) | `https://localhost` | `caddy:2.11.9-alpine@sha256:003a9780...` |
@@ -142,7 +142,6 @@
 
 | Item | Tracking | Notes |
 |------|----------|-------|
-| Pre-existing legacy repo-wide coverage (`66.11%` vs `70%`) | `TD-004` | New v1.3 modules are 92–95% covered and security-critical modules are `91.19% >= 80%`; legacy module tests + monolith decomposition (`sqlite_store.py`, `report_templates.py`) planned next |
 | Multi-request browser TOTP session-exchange tokens | `TD-005` | Per-request `X-TOTP-Code` with persistent replay protection is enforced today |
 | Optional SLSA build provenance signing | `AG-002` | Low priority for local single-analyst deployment |
 | Live end-to-end LLM adversarial / hallucination eval probe | `PARTIAL-001` / `UNTESTED-001` | Unit guardrails pass (0 xfails); live Ollama eval harness follow-up |

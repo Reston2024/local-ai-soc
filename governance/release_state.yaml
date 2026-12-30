@@ -123,13 +123,13 @@ planned:
 # Update these after every test run that changes counts.
 # Command: uv run pytest tests/unit/ tests/security/ tests/scenarios/ tests/architecture/ tests/ai/ tests/sigma_smoke/ -q | tail -1
 quality:
-  test_count: 1438       # 2026-12-29 across all 6 test suites (1438 passed, 3 skipped, 16 xpassed, 0 failed)
-  tests_passing: 1438
+  test_count: 1461       # 2026-12-30 across all 6 test suites (1461 passed, 3 skipped, 16 xpassed, 0 failed)
+  tests_passing: 1461
   tests_skipped: 3
   tests_xpassed: 16
   xfail_documented_gaps: 0
   coverage_floor_pct: 70
-  measured_repo_coverage_pct: 66.11   # Pre-existing legacy coverage debt below 70% target; new v1.3 modules are 92–95% covered
+  measured_repo_coverage_pct: 71.51   # >= 70% fail-closed CI gate passing (TD-004 resolved)
   security_module_coverage_floor_pct: 80
   measured_security_module_coverage_pct: 91.19
   open_blockers: 0
@@ -152,10 +152,10 @@ tech_debt:
     introduced: "2026-03-29"
     tracking: "v1.3 complete 2026-12-29"
   - id: "TD-004"
-    description: "Pre-existing legacy repo-wide coverage sits at 66.11% vs 70% CI target (new v1.3 code is 92–95% covered; security-critical modules are 91.19%)"
-    severity: medium
+    description: "Repo-wide coverage raised to 71.51% (>= 70% fail-closed CI gate) and all 292 ruff lint errors resolved"
+    severity: resolved
     introduced: "2026-04-19"
-    tracking: "Planned legacy coverage & monolith refactor follow-up"
+    tracking: "v1.3 pre-merge fix wave complete 2026-12-30"
   - id: "TD-005"
     description: "TOTP replay protection is enforced per-request via X-TOTP-Code; multi-request browser TOTP session-exchange tokens are a planned follow-up"
     severity: low

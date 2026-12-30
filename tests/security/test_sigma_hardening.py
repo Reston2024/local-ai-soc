@@ -9,8 +9,11 @@ Does NOT require a running DuckDB service — uses a lightweight mock.
 """
 from __future__ import annotations
 
-import pytest
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
+
+if TYPE_CHECKING:
+    from detections.matcher import SigmaMatcher
 
 INJECTION_VALUE = "'; DROP TABLE events; --"
 
@@ -55,7 +58,7 @@ def test_sigma_sql_injection_dst_ip():
     bound as a ? parameter, never interpolated into the WHERE clause string.
     """
     from sigma.rule import SigmaRule
-    from detections.matcher import SigmaMatcher
+
 
     rule = SigmaRule.from_yaml(INJECTION_RULE_YAML)
     matcher = _make_matcher()
@@ -210,6 +213,7 @@ def test_sigma_sql_injection():
     This test calls it directly without executing against DuckDB (pure unit test).
     """
     from sigma.rule import SigmaRule
+
     from detections.matcher import rule_to_sql
 
     # Adversarial Sigma rule: field value contains SQL injection metacharacters

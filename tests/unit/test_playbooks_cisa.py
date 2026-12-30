@@ -1,6 +1,6 @@
 """Phase 38/39: CISA playbook content quality tests."""
 import re
-import pytest
+
 from backend.data.builtin_playbooks import BUILTIN_PLAYBOOKS
 
 CONTROLLED_VOCAB = {

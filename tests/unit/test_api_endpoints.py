@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from backend.api.query import verify_citations
+
 pytestmark = pytest.mark.unit
 
 
@@ -345,9 +347,6 @@ class TestVectorStoreSmoke:
 # ---------------------------------------------------------------------------
 # Citation verification unit tests (P16-SEC-03b)
 # ---------------------------------------------------------------------------
-
-
-from backend.api.query import verify_citations
 
 
 def test_citation_verified_all_present():

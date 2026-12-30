@@ -21,7 +21,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -30,7 +30,6 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from backend.core.auth import verify_token
 from backend.core.config import Settings
 from backend.core.logging import get_logger, setup_logging
 from backend.core.rate_limit import limiter
@@ -45,11 +44,10 @@ log = get_logger(__name__)
 # ---------------------------------------------------------------------------
 # Startup modules (imported after logging is set up)
 # ---------------------------------------------------------------------------
-from backend.startup.stores import init_stores      # noqa: E402
-from backend.startup.workers import init_workers    # noqa: E402
 from backend.startup.collectors import init_collectors  # noqa: E402
-from backend.startup.routers import mount_routers   # noqa: E402
-
+from backend.startup.routers import mount_routers  # noqa: E402
+from backend.startup.stores import init_stores  # noqa: E402
+from backend.startup.workers import init_workers  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Lifespan context manager

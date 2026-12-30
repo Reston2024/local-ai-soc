@@ -10,10 +10,8 @@ All tests are skipped (wave-0 stubs) and will be activated in plan 26-05.
 """
 
 import sqlite3
-from pathlib import Path
 
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Helpers (mirroring test_graph_api.py _build_app pattern)
@@ -23,7 +21,9 @@ from backend.stores.sqlite_store import SQLiteStore
 def _build_app(tmp_path):
     """Build a TestClient backed by a real SQLiteStore (mirrors test_graph_api.py)."""
     from unittest.mock import AsyncMock, MagicMock
+
     from fastapi.testclient import TestClient
+
     from backend.core.auth import verify_token
     from backend.core.deps import Stores
     from backend.core.rbac import OperatorContext

@@ -444,8 +444,10 @@ async def _run_agentic(detection_id: str, request: Request):
             if not hostname:
                 matched_ids: list[str] = det.get("matched_event_ids") or []
                 if matched_ids:
+                    placeholders = ",".join("?" for _ in matched_ids[:3])
                     sample_events = await stores.duckdb.fetch_df(
-                        f"SELECT hostname FROM normalized_events WHERE event_id IN ({','.join(['?' for _ in matched_ids[:3]])}) AND hostname IS NOT NULL LIMIT 1",
+                        f"SELECT hostname FROM normalized_events "
+                        f"WHERE event_id IN ({placeholders}) AND hostname IS NOT NULL LIMIT 1",
                         matched_ids[:3],
                     )
                     if sample_events:

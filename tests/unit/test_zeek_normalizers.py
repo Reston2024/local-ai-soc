@@ -1,8 +1,9 @@
 """Phase 36: Unit tests for Zeek log normalizers in MalcolmCollector."""
+from unittest.mock import patch
+
 import pytest
-from unittest.mock import MagicMock, patch
+
 from ingestion.jobs.malcolm_collector import MalcolmCollector
-from backend.models.event import NormalizedEvent
 
 
 @pytest.fixture

@@ -9,15 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import tempfile
-import os
 
-import pytest
-
-from backend.models.provenance import PlaybookProvenanceRecord
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Helper
@@ -88,9 +84,11 @@ def test_playbook_provenance_fields():
 
 def test_playbook_provenance_api():
     """GET /api/provenance/playbook/{run_id} returns 200 with trigger_event_ids."""
-    from fastapi.testclient import TestClient
     from unittest.mock import MagicMock
+
     from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
     from backend.api.provenance import router as prov_router
     from backend.core.deps import get_stores
 

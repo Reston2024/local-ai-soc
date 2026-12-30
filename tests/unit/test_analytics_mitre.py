@@ -8,16 +8,11 @@ endpoint logic without requiring a running server.
 from __future__ import annotations
 
 import json
-import sqlite3
 from pathlib import Path
 from typing import Any
 
-import pytest
-from fastapi.testclient import TestClient
-
-from backend.api.analytics import MITRE_TACTICS, mitre_coverage
+from backend.api.analytics import MITRE_TACTICS
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Helpers

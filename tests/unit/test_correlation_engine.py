@@ -36,8 +36,8 @@ def test_port_scan_detection():
     when 15+ distinct dst_ports are seen from the same src_ip within a 60-second
     window.
     """
-    from detections.correlation_engine import CorrelationEngine
     from backend.models.event import DetectionRecord
+    from detections.correlation_engine import CorrelationEngine
 
     mock_row = {
         "src_ip": "10.0.0.1",
@@ -73,8 +73,8 @@ def test_brute_force_detection():
     severity='high' when 10+ failed authentication events occur from the same
     src_ip within a 60-second window.
     """
-    from detections.correlation_engine import CorrelationEngine
     from backend.models.event import DetectionRecord
+    from detections.correlation_engine import CorrelationEngine
 
     mock_row = {
         "src_ip": "192.168.1.50",
@@ -109,8 +109,8 @@ def test_beaconing_cv_detection():
     rule_id='corr-beacon' when the CV of inter-arrival times is below 0.3
     across 20+ connections to the same dst_ip.
     """
-    from detections.correlation_engine import CorrelationEngine
     from backend.models.event import DetectionRecord
+    from detections.correlation_engine import CorrelationEngine
 
     # CV = 0.1 / 60.0 = 0.00167 — well below 0.3 threshold
     mock_row = {
@@ -148,8 +148,8 @@ def test_detection_record_created():
       - rule_id starting with 'corr-'
       - matched_event_ids as a non-empty list
     """
-    from detections.correlation_engine import CorrelationEngine
     from backend.models.event import DetectionRecord
+    from detections.correlation_engine import CorrelationEngine
 
     portscan_row = {
         "src_ip": "10.1.1.1",
@@ -235,12 +235,13 @@ def test_chain_detection():
     rule_id='corr-chain-scan-bruteforce' when both corr-portscan and
     corr-bruteforce have fired for the same src_ip within the last 15 minutes.
     """
+    import os
     import sqlite3
     import tempfile
-    import os
     from datetime import datetime, timezone
-    from detections.correlation_engine import CorrelationEngine
+
     from backend.models.event import DetectionRecord
+    from detections.correlation_engine import CorrelationEngine
 
     # Create a temp SQLite DB with a detections table and two rows
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
@@ -318,8 +319,9 @@ def test_chain_yaml_loading():
     load_chains(path) reads a YAML file and returns the count of chain
     definitions loaded.
     """
-    import tempfile
     import os
+    import tempfile
+
     from detections.correlation_engine import CorrelationEngine
 
     yaml_content = """

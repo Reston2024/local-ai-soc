@@ -13,8 +13,8 @@ import asyncio
 from datetime import datetime, timezone
 
 from backend.core.logging import get_logger
-from backend.services.spiderfoot_client import SpiderFootClient
 from backend.services.dnstwist_service import run_dnstwist
+from backend.services.spiderfoot_client import SpiderFootClient
 
 log = get_logger(__name__)
 

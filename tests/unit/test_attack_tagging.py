@@ -113,7 +113,6 @@ tags:
 @pytest.mark.skipif(not _AVAILABLE, reason="Wave 0 stub — implementation in Task 2")
 def test_coverage_scan(tmp_path):
     """scan_rules_dir_for_coverage() finds T1059 in a single .yml file."""
-    from pathlib import Path
 
     rule_yml = tmp_path / "test_rule.yml"
     rule_yml.write_text(

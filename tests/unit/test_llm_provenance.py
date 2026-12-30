@@ -10,9 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.models.provenance import LlmProvenanceRecord
 from backend.stores.sqlite_store import SQLiteStore
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -53,7 +51,7 @@ def test_llm_provenance_written(store: SQLiteStore) -> None:
 
         with patch.object(client._client, "post", new_callable=AsyncMock) as mock_post:
             mock_post.return_value = mock_resp
-            result = await client.generate(
+            await client.generate(
                 prompt="explain T1059",
                 prompt_template_name="analyst_qa",
                 prompt_template_sha256="a" * 64,
@@ -129,6 +127,7 @@ def test_llm_provenance_api() -> None:
     """GET /api/provenance/llm/{audit_id} returns 200 with model_id and response_sha256."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from backend.api.provenance import router as provenance_router
     from backend.core.deps import get_stores
 

@@ -1,9 +1,7 @@
 """Unit tests for playbook_rows support in merge_and_sort_timeline (Wave 0 stubs — 35-01)."""
 from __future__ import annotations
 
-import pytest
-
-from backend.api.timeline import merge_and_sort_timeline, TimelineItem
+from backend.api.timeline import merge_and_sort_timeline
 
 
 def _make_playbook_row(

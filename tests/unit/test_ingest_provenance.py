@@ -8,15 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import tempfile
 import os
-from pathlib import Path
-from unittest.mock import MagicMock, patch, AsyncMock
-
-import pytest
-
-from backend.models.provenance import IngestProvenanceRecord
-
+import tempfile
+from unittest.mock import AsyncMock, MagicMock
 
 # ---------------------------------------------------------------------------
 # Task 1 tests: SQLiteStore DDL and methods

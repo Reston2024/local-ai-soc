@@ -4,8 +4,6 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-
 from backend.api.explain import ExplainRequest, ExplainResponse, _run_explanation
 
 
@@ -43,7 +41,6 @@ async def test_run_explanation_missing_detection_id_returns_structured_response(
     req.app.state.stores.sqlite = sqlite_mock
 
     # Patch asyncio.to_thread to call the lambda synchronously
-    import backend.api.explain as explain_mod
 
     original_to_thread = asyncio.to_thread
 

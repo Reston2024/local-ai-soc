@@ -5,7 +5,6 @@ These tests are intentionally RED until plan 14-03 implements
 TimelineItem and merge_and_sort_timeline().
 """
 
-import pytest
 
 try:
     from backend.api.timeline import TimelineItem, merge_and_sort_timeline

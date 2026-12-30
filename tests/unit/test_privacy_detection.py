@@ -7,8 +7,9 @@ run without live DuckDB or SQLite connections.
 """
 from __future__ import annotations
 
-import pytest
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 pytestmark = pytest.mark.unit
 

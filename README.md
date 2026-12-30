@@ -65,7 +65,7 @@ curl -X POST http://127.0.0.1:8000/api/detect/run
 > [!IMPORTANT]
 > **Production Mode:** `DEV_AUTH_BYPASS=true` is rejected on non-loopback `HOST`. Before production or Caddy HTTPS (`scripts\start.cmd` → `https://localhost`):
 > 1. Set `DEV_AUTH_BYPASS=false` and a 32+ char `SIGNING_SECRET` (`python -c "import secrets; print(secrets.token_hex(32))"`).
-> 2. Create a named admin operator: `uv run python scripts/bootstrap_operator.py --username admin --role admin --totp`.
+> 2. Create a named admin operator: `uv run python scripts/bootstrap_operator.py --username admin --role admin --enable-totp`.
 > 3. Authenticate in the dashboard Sign-In modal with your API key (and 6-digit `X-TOTP-Code` when TOTP is enabled).
 
 ---
@@ -87,7 +87,7 @@ flowchart LR
         API["FastAPI 0.170<br/>RBAC · TOTP · Sigma · SOAR"]
         EVT["DuckDB 2.0.1 LTS<br/>data/events.duckdb"]
         VEC["DuckDBVectorStore<br/>data/vectors.duckdb"]
-        SQL["SQLite WAL<br/>data/graph.sqlite3"]
+        SQL["SQLite WAL<br/>data/graph.db"]
         OLL["Local Ollama GPU<br/>qwen3:14b · foundation-sec:8b · bge-m3"]
     end
 
@@ -112,7 +112,7 @@ AI-SOC-Brain maps controls transparently against all **7 pillars** of the **2026
 - **Identity & Access:** Named-operator `bcrypt` (`5.1.0`) API keys, 3-tier RBAC (`admin`/`analyst`/`viewer`), RFC 6238 TOTP (`X-TOTP-Code`) with SQLite replay protection, short-lived path-scoped `?dl=` tokens (`SIGNING_SECRET`), and Svelte 5 Sign-In modal. Legacy `AUTH_TOKEN`, `?token=`, and `bootstrap_admin_if_empty()` are removed.
 - **Fail-Closed Internal TLS:** All 5 LAN clients (`Malcolm`, `MISP`, `TheHive`, `SpiderFoot`, `Ubuntu normalizer`) default to `*_SSL_VERIFY=true` and fail closed on non-loopback plaintext `http://` via `backend/core/tls.py` (with Malcolm, MISP, and TheHive defaulting to `https://`, SpiderFoot defaulting to loopback `http://localhost:5001`, Ubuntu normalizer blank/disabled by default, and `INTERNAL_CA_BUNDLE` supported for private home-lab CAs).
 - **Hardened Embedded Data:** `DuckDBStore` and `DuckDBVectorStore` enforce `enable_external_access=false`; collection deletion requires `_admin_override=True` and triggers Sigma meta-detection tracking.
-- **AI Safety & Supply Chain:** Prompt-injection scrubbing (Unicode NFC + base64 + exfiltration/jailbreak patterns), SHA-256 prompt provenance across all 7 templates (`prompts/copilot.py`), citation checks, optional model digest pinning, SHA-pinned CI workflows, digest-pinned Caddy, CycloneDX SBOMs (Python + npm), `pip-audit` (0 critical/high CVEs), `gitleaks`, and 6 pytest suites (`1,438 passed`, `91.19%` security-module coverage).
+- **AI Safety & Supply Chain:** Prompt-injection scrubbing (Unicode NFC + base64 + exfiltration/jailbreak patterns), SHA-256 prompt provenance across all 7 templates (`prompts/copilot.py`), citation checks, optional model digest pinning, SHA-pinned CI workflows, digest-pinned Caddy, CycloneDX SBOMs (Python + npm), `pip-audit` (0 critical/high CVEs), `gitleaks`, and 6 pytest suites (`1,461 passed`, `71.51%` repo coverage, `91.19%` security-module coverage).
 
 [**Zero Trust Alignment (7 Pillars)**](docs/ZERO_TRUST_ALIGNMENT.md) · [**Security Claims & Tests**](docs/SECURITY_CLAIMS.md) · [**AI Governance**](docs/AI_GOVERNANCE.md) · [**Threat Model**](THREAT_MODEL.md)
 
@@ -156,11 +156,11 @@ AI-SOC-Brain maps controls transparently against all **7 pillars** of the **2026
 <details>
 <summary><strong>API Reference Overview</strong></summary>
 
-All `/api/*` routes require `Authorization: Bearer <operator-key>` (+ `X-TOTP-Code` if TOTP enabled). Downloads use `?dl=` tokens from `POST /api/auth/download-token`. Only `/health` is unauthenticated.
+All `/api/*` routes require `Authorization: Bearer <operator-key>` (+ `X-TOTP-Code` if TOTP enabled). Downloads use `?dl=` tokens from `POST /api/auth/download-token`. Only `/health/ping` (liveness) and `/health` (minimal `{status, timestamp}` unauthenticated) are accessible without auth.
 
 | Domain | Endpoints |
 |--------|-----------|
-| Health & Auth | `GET /health`, `POST /api/auth/download-token`, `GET/POST/PATCH /api/operators` |
+| Health & Auth | `GET /health/ping`, `GET /health`, `POST /api/auth/download-token`, `GET/POST/DELETE /api/operators` (+ `/rotate-key`, `/totp`) |
 | Ingest & Events | `POST /api/ingest`, `POST /api/ingest/file`, `GET /api/ingest/status/{job_id}`, `GET/POST /api/events`, `POST /api/events/search`, `GET /api/export` |
 | Detection & ML | `POST /api/detect/run`, `GET /api/detect`, `GET /api/correlate`, `GET /api/anomaly/score`, `GET /api/anomaly/trend`, `POST /api/feedback`, `GET /api/feedback/similar` |
 | Investigation & AI | `POST /api/investigate`, `POST /api/investigate/auto`, `GET/POST /api/investigations`, `POST /api/investigations/{id}/chat`, `POST /api/query/ask/stream`, `POST /api/explain`, `POST /api/triage/run` |
@@ -182,7 +182,7 @@ npm --prefix dashboard run check && npm --prefix dashboard run build
 
 | Script | Purpose |
 |--------|---------|
-| `scripts/bootstrap_operator.py` | Create named operator (`--totp` optional), print API key once |
+| `scripts/bootstrap_operator.py` | Create named operator (`--enable-totp` optional), print API key once |
 | `scripts/rebuild_vectors.py` | Rebuild `data/vectors.duckdb` embeddings (`bge-m3`) |
 | `scripts/start_reranker.py` | Start optional `BAAI/bge-reranker-v2-m3` service (`:8100`) |
 | `scripts/start.cmd` / `stop.cmd` / `status.cmd` | Manage FastAPI + digest-pinned Caddy on Windows |

@@ -1,17 +1,18 @@
 """Unit tests for POST /api/osint/investigate and related endpoints (Plan 51-03)."""
 from __future__ import annotations
-import json
-import pytest
+
 import sqlite3
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 from fastapi.testclient import TestClient
 
 _API_AVAILABLE = False
 _client_fixture = None
 try:
+    from backend.core.auth import verify_token
     from backend.main import create_app
     from backend.services.osint_investigation_store import OsintInvestigationStore
-    from backend.core.auth import verify_token
     _API_AVAILABLE = True
 except ImportError:
     pass

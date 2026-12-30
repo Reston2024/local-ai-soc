@@ -1,8 +1,6 @@
 """Eval tests for P22-T02: Confidence scoring."""
 from __future__ import annotations
 
-import pytest
-
 from backend.stores.sqlite_store import SQLiteStore
 
 

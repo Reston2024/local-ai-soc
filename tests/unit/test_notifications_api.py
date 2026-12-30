@@ -48,7 +48,8 @@ def _post(client, failure_taxonomy: str, receipt_id: str = "aaaaaaaa-aaaa-aaaa-a
 
 
 def test_validation_failed_emits_notification(mock_duckdb, mock_sqlite):
-    """P25-T03: failure_taxonomy='validation_failed' emits notification with required_action='manual_review_required'."""
+    """P25-T03: failure_taxonomy='validation_failed' emits notification with
+    required_action='manual_review_required'."""
     client = _make_client(mock_duckdb, mock_sqlite)
     resp = _post(client, "validation_failed")
     assert resp.status_code == 202

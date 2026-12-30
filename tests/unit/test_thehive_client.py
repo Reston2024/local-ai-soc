@@ -5,7 +5,7 @@ All 5 stubs SKIP cleanly until Plan 52-02 implements backend/services/thehive_cl
 from __future__ import annotations
 
 import sqlite3
-from unittest.mock import MagicMock, patch, AsyncMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -14,9 +14,9 @@ _TH_AVAILABLE = False
 try:
     from backend.services.thehive_client import (  # noqa: F401
         TheHiveClient,
+        _maybe_create_thehive_case,
         build_case_payload,
         build_observables,
-        _maybe_create_thehive_case,
     )
     _TH_AVAILABLE = True
 except ImportError:

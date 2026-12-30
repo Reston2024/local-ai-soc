@@ -37,7 +37,6 @@ import httpx  # noqa: E402 (must come after sys.path fix if httpx lives in venv)
 from backend.core.config import settings  # noqa: E402
 from backend.stores.duckdb_store import DuckDBStore  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # Data model
 # ---------------------------------------------------------------------------
@@ -196,7 +195,7 @@ async def _eval_one_row(
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(connect=5.0, read=30.0, write=5.0, pool=5.0)
         ) as embed_client:
-            embed_resp = await embed_client.post(
+            await embed_client.post(
                 f"{base_url}/api/embeddings",
                 json={"model": settings.OLLAMA_EMBED_MODEL, "prompt": event_type},
             )

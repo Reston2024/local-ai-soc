@@ -15,7 +15,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-
 # ---------------------------------------------------------------------------
 # Fixtures — mirror test_recommendation_api.py pattern
 # ---------------------------------------------------------------------------
@@ -201,7 +200,6 @@ def test_dispatch_does_not_make_http_call(client: TestClient, mock_duckdb: Async
     """Dispatch endpoint does NOT make any outbound HTTP calls
     (future phase — no firewall integration yet)."""
     rec_id = str(uuid4())
-    case_id = str(uuid4())
     # Return empty — will hit 404, but no HTTP call should be made regardless
     mock_duckdb.fetch_all = AsyncMock(return_value=[])
 

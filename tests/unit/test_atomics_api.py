@@ -5,19 +5,21 @@ P40-T05: POST /api/atomics/validate pass/fail.
 All stubs SKIP RED until Plans 02+03 implement the router.
 """
 from __future__ import annotations
+
 import sqlite3
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.unit
 
 try:
-    from backend.main import create_app
-    from backend.services.atomics.atomics_store import AtomicsStore
     from backend.core.auth import verify_token
     from backend.core.rbac import OperatorContext
+    from backend.main import create_app
+    from backend.services.atomics.atomics_store import AtomicsStore
     _AVAILABLE = True
 except ImportError:
     _AVAILABLE = False
@@ -80,7 +82,10 @@ def test_get_atomics_returns_200():
     assert "total_tests" in body
     assert len(body["techniques"]) >= 1
 
-@pytest.mark.skipif(not _VALIDATE_AVAILABLE, reason="Wave 0 stub — POST /api/atomics/validate not yet implemented (Plan 03)")
+@pytest.mark.skipif(
+    not _VALIDATE_AVAILABLE,
+    reason="Wave 0 stub — POST /api/atomics/validate not yet implemented (Plan 03)",
+)
 def test_validate_pass():
     """POST /api/atomics/validate returns pass when matching detection exists within 5 min."""
     conn = _make_conn()
@@ -104,7 +109,10 @@ def test_validate_pass():
     assert body["verdict"] == "pass"
     assert body["detection_id"] == "det-001"
 
-@pytest.mark.skipif(not _VALIDATE_AVAILABLE, reason="Wave 0 stub — POST /api/atomics/validate not yet implemented (Plan 03)")
+@pytest.mark.skipif(
+    not _VALIDATE_AVAILABLE,
+    reason="Wave 0 stub — POST /api/atomics/validate not yet implemented (Plan 03)",
+)
 def test_validate_fail():
     """POST /api/atomics/validate returns fail when no detection in 5-minute window."""
     conn = _make_conn()

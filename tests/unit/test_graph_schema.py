@@ -7,7 +7,6 @@ Covers:
 - P26-T04: additive-only guard — no pre-existing constants removed
 """
 
-import pytest
 
 # ---------------------------------------------------------------------------
 # P26-T02: new entity types
@@ -110,9 +109,10 @@ def test_extract_perimeter_entities_blocks():
     The edge_type is determined by event_outcome: failure -> blocks.
     A dst_ip is required for the function to emit any output.
     """
-    from ingestion.entity_extractor import extract_perimeter_entities
-    from backend.models.event import NormalizedEvent
     from datetime import datetime, timezone
+
+    from backend.models.event import NormalizedEvent
+    from ingestion.entity_extractor import extract_perimeter_entities
 
     event = NormalizedEvent(
         event_id="test-blocks-001",
@@ -139,9 +139,10 @@ def test_extract_perimeter_entities_permits():
     When event_outcome == 'success' but src_ip is None, edge_type is 'permits' (not 'traverses').
     A dst_ip is required for the function to emit any output.
     """
-    from ingestion.entity_extractor import extract_perimeter_entities
-    from backend.models.event import NormalizedEvent
     from datetime import datetime, timezone
+
+    from backend.models.event import NormalizedEvent
+    from ingestion.entity_extractor import extract_perimeter_entities
 
     event = NormalizedEvent(
         event_id="test-permits-001",

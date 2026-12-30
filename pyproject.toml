@@ -78,6 +78,8 @@ select = ["E", "W", "F", "I"]
 omit = [
     # Standalone microservice requiring torch/CUDA — not testable in standard CI
     "backend/services/reranker_service.py",
+    # Windows-only PowerShell Get-WinEvent collector — untestable on Linux CI
+    "ingestion/jobs/winevent_collector.py",
     # Scripts are not backend modules — coverage not relevant
     "scripts/*",
 ]

@@ -11,11 +11,10 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, Query, Request
 
+from backend.core.auth import verify_token
 from backend.core.config import settings
 
 log = logging.getLogger(__name__)
-
-from backend.core.auth import verify_token
 
 router = APIRouter()
 

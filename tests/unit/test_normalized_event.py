@@ -7,15 +7,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import pytest
-
 from backend.models.event import OCSF_CLASS_UID_MAP, NormalizedEvent
-
 
 # --- Phase 31: new EVE protocol fields ---
 
 def test_new_fields_in_duckdb_row():
-    """to_duckdb_row() returns 80-element tuple; EVE fields at 35-54, IOC at 55-57, Zeek at 58-74, anomaly_score at 75, privacy HTTP at 76-79."""
+    """to_duckdb_row() returns 80-element tuple: EVE 35-54, IOC 55-57, Zeek 58-74,
+    anomaly_score 75, privacy HTTP 76-79."""
     event = NormalizedEvent(
         event_id="test-31",
         timestamp=datetime.now(timezone.utc),

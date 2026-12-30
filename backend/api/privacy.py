@@ -134,7 +134,6 @@ def _query_http_events(duckdb_store, sql: str, threshold: int) -> list[dict]:
     Exposed at module level so tests can patch backend.api.privacy._query_http_events.
     In production, called inside asyncio.to_thread().
     """
-    import duckdb as _duckdb
     conn = duckdb_store.get_read_conn()
     try:
         params = [threshold] if "?" in sql else []

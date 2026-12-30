@@ -8,6 +8,7 @@ Once report_templates.py exists all 7 tests should pass.
 from __future__ import annotations
 
 import pytest
+
 from backend.models.report import Report
 
 # ---------------------------------------------------------------------------

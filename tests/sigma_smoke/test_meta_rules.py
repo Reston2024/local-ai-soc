@@ -1,6 +1,7 @@
 """Sigma smoke tests for meta-detection rules."""
-import pytest
 from pathlib import Path
+
+import pytest
 from sigma.collection import SigmaCollection
 
 META_DIR = Path(__file__).parent.parent.parent / "detections" / "sigma" / "meta"

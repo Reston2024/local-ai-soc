@@ -8,9 +8,6 @@ Endpoints:
 """
 from __future__ import annotations
 
-import asyncio
-from typing import Optional
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 

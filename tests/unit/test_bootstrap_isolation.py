@@ -48,6 +48,7 @@ def test_stores_does_not_import_from_routers():
     The dependency must be one-way: routers → stores, never stores → routers.
     """
     import inspect
+
     import backend.startup.stores as stores_mod
 
     source = inspect.getsource(stores_mod)
@@ -63,6 +64,7 @@ def test_stores_does_not_import_from_routers():
 def test_workers_does_not_import_from_routers():
     """workers.py must not import from routers.py."""
     import inspect
+
     import backend.startup.workers as workers_mod
 
     source = inspect.getsource(workers_mod)
@@ -77,6 +79,7 @@ def test_main_create_app_delegates_to_startup_modules():
     accidentally inlined back into main.py, this test catches it.
     """
     import inspect
+
     import backend.main as main_mod
 
     source = inspect.getsource(main_mod)

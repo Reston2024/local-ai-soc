@@ -1,8 +1,6 @@
 import io
 from unittest.mock import MagicMock
 
-import pytest
-
 
 def test_injection_patterns_stripped():
     """Injection payload in command_line must be scrubbed before embedding."""

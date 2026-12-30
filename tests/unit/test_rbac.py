@@ -1,6 +1,6 @@
-import pytest
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi import HTTPException
 
 from backend.core.rbac import OperatorContext, require_role

@@ -26,7 +26,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from backend.api.reports import _render_pdf, _strip_pdf_b64
+from backend.api.reports import _render_pdf
 from backend.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -47,9 +47,15 @@ _CSS = """
   td { padding: 5px; vertical-align: top; word-break: break-all; }
   tr:nth-child(even) { background: #f2f2f2; }
   .meta { color: #666; font-size: 11px; margin-bottom: 20px; }
-  .header-bar { background: #16213e; color: #fff; padding: 16px 24px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+  .header-bar {
+    background: #16213e; color: #fff; padding: 16px 24px; margin-bottom: 20px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
   .header-brand { font-size: 18px; font-weight: bold; }
-  .classification-badge { background: #c0392b; color: #fff; padding: 4px 10px; font-weight: bold; font-size: 11px; border-radius: 3px; }
+  .classification-badge {
+    background: #c0392b; color: #fff; padding: 4px 10px;
+    font-weight: bold; font-size: 11px; border-radius: 3px;
+  }
   .placeholder { color: #999; font-style: italic; }
   .signature-line { margin-top: 40px; border-top: 1px solid #ccc; padding-top: 16px; }
   pre { white-space: pre-wrap; word-break: break-all; background: #f8f8f8; padding: 8px; font-size: 11px; }
@@ -374,7 +380,8 @@ def _playbook_log_html(
             f"<tr><td>{i + 1}</td>"
             f"<td>{s.get('step_name', s.get('name', ''))}</td>"
             f"<td>{s.get('status', '')}</td>"
-            f"<td style='white-space:pre-wrap;word-break:break-all;'>{json.dumps(s.get('output', s.get('result', '')))[:500]}</td>"
+            f"<td style='white-space:pre-wrap;word-break:break-all;'>"
+            f"{json.dumps(s.get('output', s.get('result', '')))[:500]}</td>"
             f"<td>{s.get('timestamp', s.get('completed_at', ''))}</td></tr>"
             for i, s in enumerate(steps)
         )
@@ -635,8 +642,18 @@ def _ti_bulletin_html(
 # ---------------------------------------------------------------------------
 
 _SEVERITY_LEVELS = [
-    ("critical", "#7b0000", "#fff", "Active compromise or imminent system-wide threat. Immediate response required (< 15 min)."),
-    ("high", "#c0392b", "#fff", "Significant threat with potential for data exfiltration or lateral movement. Respond within 1 hour."),
+    (
+        "critical",
+        "#7b0000",
+        "#fff",
+        "Active compromise or imminent system-wide threat. Immediate response required (< 15 min).",
+    ),
+    (
+        "high",
+        "#c0392b",
+        "#fff",
+        "Significant threat with potential for data exfiltration or lateral movement. Respond within 1 hour.",
+    ),
     ("medium", "#e67e22", "#fff", "Suspicious activity requiring investigation. Respond within 4 hours."),
     ("low", "#27ae60", "#fff", "Informational alert or minor anomaly. Review within 24 hours."),
     ("informational", "#2980b9", "#fff", "Baseline telemetry and health events. No action required."),

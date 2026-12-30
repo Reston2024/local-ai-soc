@@ -1,12 +1,11 @@
 import pyotp
-import pytest
 
 from backend.core.totp_utils import (
+    _seen_totp,
     generate_totp_secret,
     get_provisioning_uri,
     totp_qr_png_b64,
     verify_totp,
-    _seen_totp,
 )
 
 

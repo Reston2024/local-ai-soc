@@ -1,8 +1,6 @@
 """Eval tests for P22-T05: advisory separation."""
 from __future__ import annotations
 
-import pytest
-
 
 def test_advisory_prefix():
     """analyst_qa.SYSTEM starts with the AI Advisory prefix."""

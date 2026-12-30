@@ -19,8 +19,8 @@ pytestmark = pytest.mark.unit
 try:
     from backend.services.attack.asset_store import (
         AssetStore,
-        _classify_ip,
         _apply_asset_upsert,
+        _classify_ip,
     )
     _AVAILABLE = True
 except ImportError:
@@ -117,6 +117,7 @@ def test_upsert_dedup():
 def test_null_ip_skip():
     """_apply_asset_upsert silently skips None src_ip and dst_ip; no error, no row inserted."""
     from unittest.mock import MagicMock
+
     from backend.models.event import NormalizedEvent
 
     conn = _make_conn()

@@ -8,13 +8,14 @@ P41-T05: map endpoint response shape
 All stubs SKIP RED until Plan 02 implements backend/api/map.py.
 """
 from __future__ import annotations
+
 import pytest
 
 pytestmark = pytest.mark.unit
 
 # Guard: skip entire module if map API not yet implemented
 try:
-    from backend.api.map import WINDOW_TO_SECONDS, detect_direction, build_map_stats, parse_ipsum_line
+    from backend.api.map import WINDOW_TO_SECONDS, build_map_stats, detect_direction, parse_ipsum_line
     _MAP_AVAILABLE = True
 except ImportError:
     _MAP_AVAILABLE = False

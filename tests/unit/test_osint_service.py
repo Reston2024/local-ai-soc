@@ -13,7 +13,6 @@ import pytest
 
 from backend.services.osint import OsintResult, _is_cache_valid, _sanitize_ip
 
-
 # ---------------------------------------------------------------------------
 # _is_cache_valid tests
 # ---------------------------------------------------------------------------
