@@ -160,7 +160,8 @@ async def chat_stream(
             re.IGNORECASE,
         )
         context_ids_found = _id_pattern.findall(context)
-        operator_id = getattr(request.state, "operator_id", "system")
+        op = getattr(request.state, "operator", None)
+        operator_id = getattr(op, "operator_id", None) or getattr(request.state, "operator_id", "system")
         out_ctx: dict[str, object] = {}
 
         token_queue: asyncio.Queue[str | None | BaseException] = asyncio.Queue()

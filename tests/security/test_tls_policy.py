@@ -323,3 +323,13 @@ async def test_spiderfoot_and_malcolm_pass_verify_to_httpx(tmp_path: Path) -> No
         await mc._poll_ubuntu_normalizer()
     assert mock_get.call_args.kwargs["verify"] == ca_path
 
+
+def test_hostless_https_url_rejected() -> None:
+    """Hostless https:// URLs must raise ValueError in resolve_tls_verify()."""
+    with pytest.raises(ValueError, match="Missing hostname"):
+        resolve_tls_verify("https://", True, "misp")
+
+    with pytest.raises(ValueError, match="Missing hostname"):
+        resolve_tls_verify("https:///path-only", True, "thehive")
+
+

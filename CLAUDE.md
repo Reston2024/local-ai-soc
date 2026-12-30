@@ -13,7 +13,7 @@ backend/           FastAPI 0.170 application (Python 3.12)
   main.py          App factory: create_app()
   startup/         Composition root (stores -> workers -> collectors -> routers)
   core/            Config (pydantic-settings), auth, tls, rbac, totp_utils, logging, deps
-  stores/          DuckDBStore (events.duckdb), DuckDBVectorStore (vectors.duckdb), SQLiteStore (graph.sqlite3)
+  stores/          DuckDBStore (events.duckdb), DuckDBVectorStore (vectors.duckdb), SQLiteStore (graph.db)
   enforcement/     HITL enforcement policy gate (policy.py)
   models/          Pydantic models (NormalizedEvent, etc.)
   services/        Ollama HTTP client, agent tools/runner, MISP/TheHive/SpiderFoot clients, reranker
@@ -35,7 +35,7 @@ config/            .env.example and caddy/Caddyfile for Caddy 2.11 HTTPS proxy
 scripts/           Python ops/migration CLIs (bootstrap_operator.py, rebuild_vectors.py) + PowerShell scripts
 fixtures/          Test fixture data (NDJSON, EVTX samples)
 tests/             pytest test suites (unit, security, scenarios, architecture, ai, sigma_smoke, integration)
-data/              Runtime data (gitignored): events.duckdb, vectors.duckdb, graph.sqlite3
+data/              Runtime data (gitignored): events.duckdb, vectors.duckdb, graph.db
 logs/              Runtime logs (gitignored)
 ```
 

@@ -84,8 +84,8 @@ jobs:
 
       - name: Verify uv.lock is up-to-date (CM-2)
         run: |
-          uv sync --group dev
-          # uv sync fails if lockfile is stale — enforces pinned baseline
+          uv sync --locked --group dev
+          # uv sync --locked fails if lockfile is stale — enforces pinned baseline
           echo "uv.lock is consistent with pyproject.toml"
 
       - name: Run pip-audit (SI-2 flaw remediation)
@@ -97,7 +97,7 @@ jobs:
 
       - name: Verify container images are digest-pinned (CM-2)
         run: |
-          uv run python -c "import re, pathlib; imgs = re.findall(r'^\s*image:\s*(\S+)', pathlib.Path('docker-compose.yml').read_text(), re.M); assert imgs and all('@sha256:' in i for i in imgs), f'Unpinned images: {imgs}'; print('DIGEST OK', imgs)"
+          uv run python -c 'import re, pathlib; imgs = re.findall(r"^\s*image:\s*(\S+)", pathlib.Path("docker-compose.yml").read_text(), re.M); assert imgs and all(re.search(r"@sha256:[0-9a-f]{64}$", i.strip("\x27\"")) for i in imgs), f"Unpinned images: {imgs}"; print("DIGEST OK", imgs)'
 
       - name: Generate Python CycloneDX SBOM (AG-001)
         run: uv run --with cyclonedx-bom cyclonedx-py environment .venv --pyproject pyproject.toml --of JSON -o sbom-python.cdx.json

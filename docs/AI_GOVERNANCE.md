@@ -180,9 +180,9 @@ echo 'OLLAMA_CYBERSEC_MODEL=disabled-model' >> .env
 
 ```bash
 # 1. Ensure DEV_AUTH_BYPASS=false and rotate SIGNING_SECRET in .env
-# 2. Revoke active operator credentials via PATCH /api/operators/{operator_id} (or stop the backend)
+# 2. Revoke active operator credentials via DELETE /api/operators/{operator_id} (or rotate via POST /api/operators/{operator_id}/rotate-key, or stop the backend)
 # 3. Provision a fresh operator key on trusted hardware:
-uv run python scripts/bootstrap_operator.py --username admin --role admin --totp
+uv run python scripts/bootstrap_operator.py --username admin --role admin --enable-totp
 ```
 
 ### 5.4 Disable Enforcement Actions Only (Safest Default)

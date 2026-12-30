@@ -2,7 +2,7 @@
 # Only Caddy runs in Docker. All other services run natively on Windows.
 # Ollama: native Windows (direct CUDA access to RTX 5080)
 # FastAPI: native Python via uvicorn
-# DuckDB/SQLite/Chroma: embedded in FastAPI process
+# DuckDB/SQLite/DuckDBVectorStore: embedded in FastAPI process
 
 services:
   caddy:

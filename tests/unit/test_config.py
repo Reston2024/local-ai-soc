@@ -99,3 +99,26 @@ def test_signing_secret_rejects_changeme_and_short_values(monkeypatch):
     assert valid.DEV_AUTH_BYPASS is False
     assert not hasattr(valid, "AUTH_TOKEN")
     assert not hasattr(valid, "LEGACY_TOTP_SECRET")
+
+
+def test_dev_auth_bypass_normalizes_host_case_and_validates_explicit_secret(monkeypatch):
+    """DEV_AUTH_BYPASS accepts case-insensitive 'LOCALHOST' and still rejects weak explicit SIGNING_SECRET."""
+    from pydantic import ValidationError
+
+    from backend.core.config import Settings
+
+    monkeypatch.delenv("SIGNING_SECRET", raising=False)
+
+    s_upper = Settings(_env_file=None, DEV_AUTH_BYPASS=True, HOST="LOCALHOST")
+    assert s_upper.DEV_AUTH_BYPASS is True
+    assert len(s_upper.SIGNING_SECRET) == 64
+
+    with pytest.raises(ValidationError, match="changeme"):
+        Settings(_env_file=None, DEV_AUTH_BYPASS=True, HOST="127.0.0.1", SIGNING_SECRET="changeme")
+
+    with pytest.raises(ValidationError, match="too short"):
+        Settings(_env_file=None, DEV_AUTH_BYPASS=True, HOST="127.0.0.1", SIGNING_SECRET="short-secret")
+
+    s_strong = Settings(_env_file=None, DEV_AUTH_BYPASS=True, HOST="127.0.0.1", SIGNING_SECRET="x" * 32)
+    assert s_strong.SIGNING_SECRET == "x" * 32
+

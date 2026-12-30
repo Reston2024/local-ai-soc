@@ -218,7 +218,8 @@ async def ask(body: AskRequest, request: Request) -> JSONResponse:
     system = body.system_prompt or _DEFAULT_SYSTEM
 
     # Resolve operator_id from request state if available (ADR-020 fallback)
-    operator_id = getattr(request.state, "operator_id", "system")
+    op = getattr(request.state, "operator", None)
+    operator_id = getattr(op, "operator_id", None) or getattr(request.state, "operator_id", "system")
 
     # Generate answer — collect audit metadata via out_context
     out_ctx: dict = {}
@@ -393,7 +394,14 @@ async def ask_stream(body: AskRequest, request: Request) -> StreamingResponse:
                 except Exception as exc:
                     log.warning("Confidence score write failed (non-fatal)", error=str(exc))
 
-            yield f"data: {json.dumps({'done': True, 'context_event_ids': ids, 'audit_id': audit_id, 'is_grounded': is_grounded, 'confidence_score': stream_confidence_score})}\n\n"
+            done_payload = {
+                "done": True,
+                "context_event_ids": ids,
+                "audit_id": audit_id,
+                "is_grounded": is_grounded,
+                "confidence_score": stream_confidence_score,
+            }
+            yield f"data: {json.dumps(done_payload)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'error': str(exc)})}\n\n"
 

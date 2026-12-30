@@ -374,3 +374,19 @@ def test_oversized_json_payload_rejected(monkeypatch):
         )
     finally:
         store.close()
+
+
+def test_whitespace_authorization_header_never_triggers_dev_bypass(monkeypatch):
+    """Whitespace-only Authorization header must be rejected with 401 even under DEV_AUTH_BYPASS."""
+    _, client = _client_with_auth(monkeypatch, dev_auth_bypass=True, host="127.0.0.1")
+    resp = client.get("/api/events", headers={"Authorization": "   "})
+    assert resp.status_code == 401
+
+
+def test_uppercase_localhost_allowed_under_dev_bypass(monkeypatch):
+    """Case-insensitive loopback host check accepts HOST='LOCALHOST' under DEV_AUTH_BYPASS."""
+    _, client = _client_with_auth(monkeypatch, dev_auth_bypass=True, host="LOCALHOST")
+    resp = client.get("/api/events")
+    assert resp.status_code != 401
+
+

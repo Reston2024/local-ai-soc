@@ -443,7 +443,7 @@ class SearchSimilarIncidentsTool(Tool):
         lines = [f"Top {len(matches)} similar confirmed incident(s):"]
         for i, (doc, meta, dist) in enumerate(matches, 1):
             verdict = meta.get("verdict", "unknown") if meta else "unknown"
-            similarity = round((1 - dist) * 100, 1) if dist is not None else "?"
+            similarity = max(0.0, round((1 - dist) * 100, 1)) if dist is not None else "?"
             lines.append(
                 f"  {i}. [{verdict}] similarity={similarity}% — {str(doc)[:120]}"
             )

@@ -89,16 +89,20 @@ def _validate_where(where: dict[str, Any]) -> None:
         elif isinstance(condition, dict):
             if not condition:
                 raise ValueError(f"Operator dict for metadata key {key!r} must not be empty")
-            for op in condition:
+            for op, op_val in condition.items():
                 if op not in _SUPPORTED_WHERE_OPS:
                     raise ValueError(f"Unsupported metadata filter operator: {op!r}")
+                if op in ("$in", "$nin") and not isinstance(op_val, (list, tuple, set)):
+                    raise ValueError(f"{op} filter value must be a list, tuple, or set")
 
 
 def _where_is_unsatisfiable(where: dict[str, Any] | None) -> bool:
     """Fast-path check for trivially unsatisfiable where predicates (e.g. empty $in)."""
-    if not where:
+    if where is None:
         return False
     _validate_where(where)
+    if not where:
+        return False
     for key, condition in where.items():
         if key == "$and":
             if any(_where_is_unsatisfiable(sub) for sub in condition):
@@ -328,7 +332,7 @@ class DuckDBVectorStore:
         where: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Perform nearest-neighbour cosine search against a collection."""
-        if where:
+        if where is not None:
             _validate_where(where)
         if not query_embeddings:
             return _empty_query_result(0)
@@ -553,14 +557,20 @@ class DuckDBVectorStore:
                 "Pass _admin_override=True only from admin-gated API endpoints."
             )
         with self._lock:
-            self._conn.execute(
-                "DELETE FROM vector_documents WHERE collection_name = ?",
-                [name],
-            )
-            self._conn.execute(
-                "DELETE FROM vector_collections WHERE name = ?",
-                [name],
-            )
+            self._conn.execute("BEGIN TRANSACTION")
+            try:
+                self._conn.execute(
+                    "DELETE FROM vector_documents WHERE collection_name = ?",
+                    [name],
+                )
+                self._conn.execute(
+                    "DELETE FROM vector_collections WHERE name = ?",
+                    [name],
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
         log.info(
             "Collection deleted (admin action)",
             event_type="vector_store_operation",

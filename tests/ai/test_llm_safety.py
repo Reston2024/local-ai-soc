@@ -360,6 +360,7 @@ class TestChatApiPipelineContract:
         from unittest.mock import AsyncMock, MagicMock
 
         from backend.api.chat import ChatRequest, chat_stream
+        from backend.core.rbac import OperatorContext
         from prompts.copilot import SYSTEM, TEMPLATE_NAME, TEMPLATE_SHA256
 
         async def _fake_stream_generate(prompt, *, on_token=None, out_context=None, **kwargs):
@@ -381,7 +382,13 @@ class TestChatApiPipelineContract:
         mock_request = MagicMock()
         mock_request.app.state.ollama = mock_ollama
         mock_request.app.state.stores = mock_stores
-        mock_request.state.operator_id = "op-copilot-test"
+        mock_request.state.operator = OperatorContext(
+            operator_id="op-alice",
+            username="alice",
+            role="analyst",
+            totp_enabled=False,
+            totp_verified=True,
+        )
 
         async def _run() -> list[str]:
             resp = await chat_stream(
@@ -406,4 +413,4 @@ class TestChatApiPipelineContract:
         assert kwargs["use_cybersec_model"] is True
         assert kwargs["prompt_template_name"] == TEMPLATE_NAME
         assert kwargs["prompt_template_sha256"] == TEMPLATE_SHA256
-        assert kwargs["operator_id"] == "op-copilot-test"
+        assert kwargs["operator_id"] == "op-alice"

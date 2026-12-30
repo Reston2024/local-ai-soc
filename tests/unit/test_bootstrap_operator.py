@@ -116,3 +116,37 @@ def test_bootstrap_operator_cli_main_prints_key_and_exits_zero(tmp_path: Path, c
         "--data-dir", str(tmp_path),
     ])
     assert rc_dup != 0
+
+
+def test_bootstrap_operator_cli_totp_alias_matches_enable_totp(tmp_path: Path, capsys):
+    """Both --enable-totp and --totp alias enable TOTP identically via CLI main()."""
+    from scripts.bootstrap_operator import main
+
+    rc_long = main([
+        "--username", "op_long",
+        "--role", "admin",
+        "--enable-totp",
+        "--data-dir", str(tmp_path),
+    ])
+    assert rc_long == 0
+    out_long = capsys.readouterr().out
+    assert "TOTP Secret" in out_long
+
+    rc_short = main([
+        "--username", "op_short",
+        "--role", "admin",
+        "--totp",
+        "--data-dir", str(tmp_path),
+    ])
+    assert rc_short == 0
+    out_short = capsys.readouterr().out
+    assert "TOTP Secret" in out_short
+
+    store = SQLiteStore(data_dir=str(tmp_path))
+    try:
+        rows = {r["username"]: r for r in store._conn.execute("SELECT * FROM operators").fetchall()}
+        assert rows["op_long"]["totp_secret"]
+        assert rows["op_short"]["totp_secret"]
+    finally:
+        store.close()
+

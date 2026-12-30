@@ -456,7 +456,7 @@ AUTH_TOKEN=<generate with: python -c "import secrets; print(secrets.token_urlsaf
 | Python | `3.12` (`>=3.12,<3.13` via `uv`) | Locked in `uv.lock` |
 | FastAPI / Uvicorn | `0.170.3` / `0.58.0` | Backend API & SSE |
 | DuckDB | `2.0.1` LTS | `data/events.duckdb` + embedded `DuckDBVectorStore` (`data/vectors.duckdb`); ChromaDB removed |
-| SQLite | WAL mode (stdlib `sqlite3`) | `data/graph.sqlite3` (entities, detections, operators, TOTP replay L2, provenance) |
+| SQLite | WAL mode (stdlib `sqlite3`) | `data/graph.db` (entities, detections, operators, TOTP replay L2, provenance) |
 | Auth / Crypto | `bcrypt 5.1.0`, `pyotp >=2.9` | `passlib` removed; dedicated `SIGNING_SECRET` (`>= 32` chars) for `?dl=` tokens |
 | Detection / Agent | `pySigma 2.5.0`, `smolagents 1.26.2` | Custom DuckDB Sigma backend + 7-tool agentic pipeline |
 | Reverse Proxy | `caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` | Digest-pinned; enforced by CI gate in `compliance.yml` |

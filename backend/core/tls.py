@@ -86,6 +86,11 @@ def resolve_tls_verify(
             "expected 'https' or loopback 'http'."
         )
 
+    if not parsed.hostname:
+        raise ValueError(
+            f"Missing hostname in https:// URL for {service_name} ({url!r})."
+        )
+
     if not verify_flag:
         log.warning(
             "tls_verification_disabled",

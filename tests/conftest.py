@@ -12,4 +12,5 @@ os.environ.setdefault("TESTING", "1")
 
 # Allow Settings() to construct on a fresh clone without a .env file or SIGNING_SECRET.
 # Tests asserting production defaults or DEV_AUTH_BYPASS=False pass explicit kwargs or monkeypatch env.
+os.environ.setdefault("HOST", "127.0.0.1")
 os.environ.setdefault("DEV_AUTH_BYPASS", "true")

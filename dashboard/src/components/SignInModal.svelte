@@ -6,6 +6,7 @@
    * in memory only. Validates credentials against GET /api/events?page=1&page_size=1
    * so admin, analyst, and viewer roles all succeed.
    */
+  import { untrack } from 'svelte'
   import {
     getApiToken,
     probeAuth,
@@ -42,32 +43,35 @@
 
   // Sync modal visibility transitions without wiping apiKey when TOTP is requested
   $effect(() => {
-    if (open && !wasOpen) {
-      wasOpen = true
-      const existing = getApiToken()
-      if (!apiKey && existing) {
-        apiKey = existing
-      }
-      if (totpRequired) {
-        showTotp = true
-      }
-      errorMessage = initialMessage ?? ''
-      requestAnimationFrame(() => {
-        if (showTotp && apiKey) {
-          totpInputEl?.focus()
-        } else {
-          keyInputEl?.focus()
+    const isOpen = open
+    untrack(() => {
+      if (isOpen && !wasOpen) {
+        wasOpen = true
+        const existing = getApiToken()
+        if (!apiKey && existing) {
+          apiKey = existing
         }
-      })
-    } else if (!open && wasOpen) {
-      wasOpen = false
-      apiKey = ''
-      showKey = false
-      totpCode = ''
-      showTotp = false
-      submitting = false
-      errorMessage = ''
-    }
+        if (totpRequired) {
+          showTotp = true
+        }
+        errorMessage = initialMessage ?? ''
+        requestAnimationFrame(() => {
+          if (showTotp && apiKey) {
+            totpInputEl?.focus()
+          } else {
+            keyInputEl?.focus()
+          }
+        })
+      } else if (!isOpen && wasOpen) {
+        wasOpen = false
+        apiKey = ''
+        showKey = false
+        totpCode = ''
+        showTotp = false
+        submitting = false
+        errorMessage = ''
+      }
+    })
   })
 
   // If a 401 TOTP prompt arrives while the modal is already open, reveal the TOTP input
@@ -137,7 +141,8 @@
       const result = await probeAuth(trimmedKey, candidateTotp)
       if (result.ok) {
         setApiToken(trimmedKey)
-        setTotpCode(candidateTotp)
+        // TOTP codes are single-use; clear after probeAuth consumes it so it is never replayed
+        setTotpCode(null)
         onSuccess()
         return
       }
@@ -210,7 +215,7 @@
         </button>
       </div>
 
-      <form class="signin-form" onsubmit={handleSubmit}>
+      <form class="signin-form" novalidate onsubmit={handleSubmit}>
         <div class="field-group">
           <label class="field-label" for="signin-api-key">API Key</label>
           <div class="input-with-toggle">

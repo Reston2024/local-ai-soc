@@ -151,20 +151,33 @@ async def _rebuild_feedback_verdicts(
         metadata={"embed_model": settings.OLLAMA_EMBED_MODEL, "distance_metric": "cosine"},
     )
 
-    # Fetch feedback from SQLite
-    sqlite_path = Path(settings.DATA_DIR) / "soc_brain.sqlite3"
-    rows: list[tuple[str, str]] = []
+    # Fetch feedback joined with detections from SQLite (graph.db)
+    sqlite_path = Path(settings.DATA_DIR) / "graph.db"
+    rows: list[tuple[str, str, dict[str, Any]]] = []
     if sqlite_path.exists():
         try:
             conn = sqlite3.connect(str(sqlite_path))
             try:
                 cur = conn.execute(
-                    "SELECT detection_id, verdict, reason FROM feedback LIMIT 10000"
+                    """
+                    SELECT f.detection_id, f.verdict, d.rule_id, d.rule_name, d.severity, f.created_at
+                    FROM feedback f
+                    LEFT JOIN detections d ON f.detection_id = d.id
+                    LIMIT 10000
+                    """
                 )
                 fb_rows = cur.fetchall()
-                rows = [
-                    (str(r[0]), f"verdict:{r[1]} reason:{r[2] or ''}") for r in fb_rows
-                ]
+                for detection_id, verdict, rule_id, rule_name, severity, created_at in fb_rows:
+                    doc = f"{rule_name or rule_id or 'detection'} severity={severity}"
+                    meta = {
+                        "detection_id": str(detection_id),
+                        "verdict": str(verdict),
+                        "rule_id": str(rule_id or ""),
+                        "rule_name": str(rule_name or ""),
+                        "severity": str(severity if severity not in (None, "") else 2),
+                        "created_at": str(created_at or ""),
+                    }
+                    rows.append((str(detection_id), doc, meta))
             except Exception as exc:
                 log.warning("SQLite feedback query failed", error=str(exc))
             finally:
@@ -181,23 +194,25 @@ async def _rebuild_feedback_verdicts(
     total_added = 0
     for batch_start in range(0, len(rows), BATCH_SIZE):
         batch = rows[batch_start:batch_start + BATCH_SIZE]
-        filtered = [(row[0], row[1]) for row in batch if row[1]]
+        filtered = [(row[0], row[1], row[2]) for row in batch if row[1]]
         if not filtered:
             continue
         ids = [r[0] for r in filtered]
         texts = [r[1] for r in filtered]
+        metas = [r[2] for r in filtered]
 
         try:
             embeddings = await ollama.embed_batch(texts)
-            valid = [(i, t, e) for i, t, e in zip(ids, texts, embeddings) if e]
+            valid = [(i, t, e, m) for i, t, e, m in zip(ids, texts, embeddings, metas) if e]
             if not valid:
                 continue
-            ids_v, texts_v, embeddings_v = zip(*valid)
+            ids_v, texts_v, embeddings_v, metas_v = zip(*valid)
             await vectors.add_documents_async(
                 collection_name="feedback_verdicts",
                 ids=list(ids_v),
                 documents=list(texts_v),
                 embeddings=list(embeddings_v),
+                metadatas=list(metas_v),
             )
             total_added += len(ids_v)
             log.info("Progress", collection="feedback_verdicts", added=total_added, total=len(rows))
@@ -207,7 +222,7 @@ async def _rebuild_feedback_verdicts(
     return total_added
 
 
-async def main() -> None:
+async def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Rebuild embedded DuckDB vector collections using configured embeddings.\n"
@@ -219,10 +234,25 @@ async def main() -> None:
         action="store_true",
         help="Log current collection counts and exit without modifying any data.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     mode = "DRY RUN" if args.dry_run else "FULL REBUILD"
     log.info("rebuild_vectors starting", mode=mode, embed_model=settings.OLLAMA_EMBED_MODEL)
+
+    vectors_db_path = Path(settings.DATA_DIR) / "vectors.duckdb"
+    if args.dry_run and not vectors_db_path.exists():
+        log.info(
+            "Dry run — vectors.duckdb does not exist yet; reporting 0 existing vectors",
+            db_path=str(vectors_db_path),
+        )
+        print("\nRebuild complete: soc_evidence=0 records, feedback_verdicts=0 records")
+        log.info(
+            "rebuild_vectors complete",
+            soc_evidence=0,
+            feedback_verdicts=0,
+            mode=mode,
+        )
+        return
 
     vectors = _get_vector_store()
     ollama = OllamaClient(base_url=settings.OLLAMA_HOST, embed_model=settings.OLLAMA_EMBED_MODEL)

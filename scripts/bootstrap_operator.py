@@ -96,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--enable-totp",
+        "--totp",
         action="store_true",
         default=False,
         help="Generate and enable a TOTP MFA secret for this operator",

@@ -207,13 +207,26 @@ class Settings(BaseSettings):
         construction time — never at request time.
         """
         if self.DEV_AUTH_BYPASS:
-            if self.HOST.strip() not in _LOOPBACK_HOSTS:
+            if self.HOST.strip().lower() not in _LOOPBACK_HOSTS:
                 raise ValueError(
                     f"DEV_AUTH_BYPASS=True is only permitted on loopback hosts "
                     f"({', '.join(sorted(_LOOPBACK_HOSTS))}), got HOST={self.HOST!r}."
                 )
-            if not self.SIGNING_SECRET.strip():
+            secret = self.SIGNING_SECRET.strip()
+            if not secret:
                 self.SIGNING_SECRET = secrets.token_hex(32)
+                return self
+            if secret == "changeme":
+                raise ValueError(
+                    "SIGNING_SECRET is set to 'changeme'. "
+                    "Either leave SIGNING_SECRET empty in DEV_AUTH_BYPASS mode or generate a strong secret: "
+                    "python -c \"import secrets; print(secrets.token_hex(32))\""
+                )
+            if len(secret) < 32:
+                raise ValueError(
+                    f"SIGNING_SECRET is too short ({len(secret)} chars). "
+                    "Minimum 32 characters required (or leave empty in DEV_AUTH_BYPASS mode)."
+                )
             return self
 
         secret = self.SIGNING_SECRET.strip()

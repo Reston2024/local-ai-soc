@@ -512,3 +512,66 @@ async def test_bge_m3_embed_dimension():
         embedding = await mock_embed("PowerShell execution")
         assert isinstance(embedding, list)
         assert len(embedding) == 1024
+
+
+def test_falsy_non_dict_where_and_invalid_in_nin_raise_value_error(tmp_path):
+    """Falsy non-dict where filters ([], '') and non-iterable $in/$nin operands raise ValueError."""
+    from backend.stores.vector_store import DuckDBVectorStore, _validate_where, _where_is_unsatisfiable
+
+    store = DuckDBVectorStore(str(tmp_path))
+    try:
+        store.add_documents(
+            collection_name="val_col",
+            ids=["d1"],
+            documents=["doc1"],
+            embeddings=[[1.0, 0.0]],
+            metadatas=[{"host": "srv1"}],
+        )
+
+        for bad_where in ([], ""):
+            with pytest.raises(ValueError, match="dict"):
+                store.query("val_col", [[1.0, 0.0]], n_results=5, where=bad_where)  # type: ignore[arg-type]
+            with pytest.raises(ValueError, match="dict"):
+                _where_is_unsatisfiable(bad_where)  # type: ignore[arg-type]
+
+        for bad_op in ({"host": {"$in": "srv1"}}, {"host": {"$nin": 42}}, {"host": {"$in": {"a": 1}}}):
+            with pytest.raises(ValueError, match="list, tuple, or set"):
+                _validate_where(bad_op)
+            with pytest.raises(ValueError, match="list, tuple, or set"):
+                store.query("val_col", [[1.0, 0.0]], n_results=5, where=bad_op)
+    finally:
+        store.close()
+
+
+def test_delete_collection_rolls_back_on_error(tmp_path):
+    """delete_collection rolls back the transaction if the second DELETE fails."""
+    from backend.stores.vector_store import DuckDBVectorStore
+
+    store = DuckDBVectorStore(str(tmp_path))
+    try:
+        store.add_documents(
+            collection_name="tx_col",
+            ids=["d1"],
+            documents=["important doc"],
+            embeddings=[[1.0, 0.0]],
+        )
+
+        real_conn = store._conn
+
+        class _FailingConn:
+            def execute(self, sql: str, params=None):
+                if "DELETE FROM vector_collections" in sql:
+                    raise RuntimeError("simulated disk error")
+                return real_conn.execute(sql, params) if params is not None else real_conn.execute(sql)
+
+        store._conn = _FailingConn()  # type: ignore[assignment]
+        with pytest.raises(RuntimeError, match="simulated disk error"):
+            store.delete_collection("tx_col", _admin_override=True)
+
+        # Restore real connection and verify rollback preserved both rows
+        store._conn = real_conn
+        assert store.count("tx_col") == 1
+        assert "tx_col" in store.list_collections()
+    finally:
+        store.close()
+

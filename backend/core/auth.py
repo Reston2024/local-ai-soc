@@ -132,12 +132,12 @@ async def verify_token(
                 return ctx
             raise HTTPException(status_code=401, detail="Unauthorized")
 
-        # Never bypass if the caller sent a non-Bearer or malformed Authorization header.
+        # Never bypass if the caller sent a non-Bearer, empty, or malformed Authorization header.
         auth_hdr = request.headers.get("authorization") if hasattr(request, "headers") else None
-        has_auth_header = isinstance(auth_hdr, str) and bool(auth_hdr.strip())
+        has_auth_header = auth_hdr is not None
 
         host = getattr(settings, "HOST", "")
-        is_loopback = isinstance(host, str) and host.strip() in _LOOPBACK_HOSTS
+        is_loopback = isinstance(host, str) and host.strip().lower() in _LOOPBACK_HOSTS
         if (
             not has_auth_header
             and getattr(settings, "DEV_AUTH_BYPASS", False) is True
